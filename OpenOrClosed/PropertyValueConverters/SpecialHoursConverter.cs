@@ -67,8 +67,8 @@ public class SpecialHoursConverter : PropertyValueConverterBase, IDeliveryApiPro
     }
 
     /// <summary>
-    /// Moves each set of hours onto the date of the day it belongs to, optionally dropping dates
-    /// that have already passed.
+    /// Moves each set of hours onto the date of the day it belongs to, dropping entries that have
+    /// no date and, optionally, dates that have already passed, and returns them in ascending date order.
     /// </summary>
     /// <remarks>
     /// Always returns fresh instances - the intermediate value is shared and cached, so it must
@@ -81,12 +81,19 @@ public class SpecialHoursConverter : PropertyValueConverterBase, IDeliveryApiPro
             return [];
         }
 
+        // An entry with no date (never picked, or cleared) cannot be placed on a calendar. Its date
+        // reads as default(DateTime), which would otherwise surface as 1 January of year 1.
+        days = days.Where(day => day.Date != default);
+
         if (removeOldDates)
         {
             days = days.Where(day => day.Date.Date >= today);
         }
 
-        return [.. days.Select(day => new SpecialDaysViewModel
+        // Stored in the order the editor added them, so order them here - OrderBy is stable, which
+        // keeps same-day entries in their stored order, and it covers content saved before the
+        // editor sorted its own list.
+        return [.. days.OrderBy(day => day.Date.Date).Select(day => new SpecialDaysViewModel
         {
             Date = day.Date,
             IsOpen = day.IsOpen,

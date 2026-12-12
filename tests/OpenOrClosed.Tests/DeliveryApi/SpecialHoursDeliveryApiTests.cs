@@ -193,4 +193,80 @@ public class SpecialHoursDeliveryApiTests
         SpecialHoursConverter.AnchorToDates(intermediate, removeOldDates: true, today: new DateTime(2026, 8, 20))
             .Should().BeEmpty();
     }
+
+    [Fact]
+    public void DeliveryApi_ReturnsEntriesInDateOrderRegardlessOfStoredOrder()
+    {
+        const string unsorted = """
+            [
+              {"date":"2099-12-25","isOpen":false,"hoursOfBusiness":[]},
+              {"date":"2100-01-01","isOpen":false,"hoursOfBusiness":[]},
+              {"date":"2099-12-26","isOpen":false,"hoursOfBusiness":[]}
+            ]
+            """;
+
+        DeliveryApiValue(unsorted).Select(d => d.Date.ToString("yyyy-MM-dd"))
+            .Should().Equal("2099-12-25", "2099-12-26", "2100-01-01");
+    }
+
+    [Fact]
+    public void AnchorToDates_KeepsSameDayEntriesInStoredOrder()
+    {
+        var days = new List<SpecialDaysViewModel>
+        {
+            new() { Date = new DateTime(2099, 12, 25), ClosedComment = "first" },
+            new() { Date = new DateTime(2099, 12, 24), ClosedComment = "earlier" },
+            new() { Date = new DateTime(2099, 12, 25), ClosedComment = "second" },
+        };
+
+        SpecialHoursConverter.AnchorToDates(days, removeOldDates: false, today: new DateTime(2026, 1, 1))
+            .Select(d => d.ClosedComment).Should().Equal("earlier", "first", "second");
+    }
+
+    [Fact]
+    public void DeliveryApi_ReportsAClearedCloseTimeAsNoCloseTime()
+    {
+        // With "Closed Hours Optional" on, an editor can clear the close time and save.
+        const string stored = """
+            [{"date":"2099-12-25","isOpen":true,
+              "hoursOfBusiness":[{"opensAt":"09:00:00","closesAt":"","comment":""}]}]
+            """;
+
+        var hours = DeliveryApiValue(stored).Single().HoursOfBusiness.Single();
+
+        hours.OpensAt.Should().Be(new DateTime(2099, 12, 25, 9, 0, 0));
+        hours.ClosesAt.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("null")]   // a new entry the editor never picked a date for
+    [InlineData("\"\"")]   // a date that was cleared
+    public void DeliveryApi_LeavesOutAnEntryWithNoDateAndKeepsTheRest(string date)
+    {
+        var stored = $$"""
+            [
+              {"date":"2099-12-25","isOpen":false,"closedComment":"Christmas","hoursOfBusiness":[]},
+              {"date":{{date}},"isOpen":false,"closedComment":"No date","hoursOfBusiness":[]},
+              {"date":"2099-12-26","isOpen":false,"closedComment":"Boxing Day","hoursOfBusiness":[]}
+            ]
+            """;
+
+        // removeOldDates off: with it on, a dateless entry read as 0001-01-01 was dropped as "past"
+        // by accident, which hid the problem.
+        DeliveryApiValue(stored, removeOldDates: false).Select(d => d.ClosedComment)
+            .Should().Equal("Christmas", "Boxing Day");
+    }
+
+    [Fact]
+    public void AnchorToDates_LeavesOutAnEntryWithNoDate()
+    {
+        var days = new List<SpecialDaysViewModel>
+        {
+            new() { Date = default, ClosedComment = "No date" },
+            new() { Date = new DateTime(2099, 12, 25), ClosedComment = "Christmas" },
+        };
+
+        SpecialHoursConverter.AnchorToDates(days, removeOldDates: false, today: new DateTime(2026, 1, 1))
+            .Select(d => d.ClosedComment).Should().Equal("Christmas");
+    }
 }

@@ -457,6 +457,7 @@ export abstract class BusinessHoursBaseElement<T extends BaseDayInterface, C ext
                             
                             ${this._config.showAppointmentOnly ? html`
                                     <uui-toggle
+                                        label="By appointment only"
                                         .checked=${hours.byAppointmentOnly || false}
                                         @change=${() => this._toggleAppointmentOnly(dayIndex, hoursIndex)}>
                                         By appointment only
@@ -479,7 +480,7 @@ export abstract class BusinessHoursBaseElement<T extends BaseDayInterface, C ext
                         ${!this._config.hideCommentField && !this._config.excludeTimes ? html`
                             <uui-textarea
                                 class="comment-field"
-                                .value=${hours.comment}
+                                .value=${hours.comment ?? ''}
                                 @change=${(e: Event) => this._updateHoursComment(dayIndex, hoursIndex, (e.target as HTMLTextAreaElement).value)}
                                 placeholder="Comment for these hours"
                                 label="Comment for these hours">
@@ -490,7 +491,7 @@ export abstract class BusinessHoursBaseElement<T extends BaseDayInterface, C ext
                     ${!this._config.hideCommentField && day.hoursOfBusiness.length === 0 ? html`
                         <uui-textarea
                             class="comment-field"
-                            .value=${day.openComment}
+                            .value=${day.openComment ?? ''}
                             @change=${(e: Event) => this._updateComment(dayIndex, 'openComment', (e.target as HTMLTextAreaElement).value)}
                             placeholder="Reason for being ${this._config.labelOpen || 'open'}"
                             label="Reason for being ${this._config.labelOpen || 'open'}">
@@ -530,7 +531,7 @@ export abstract class BusinessHoursBaseElement<T extends BaseDayInterface, C ext
             ${!this._config.hideCommentField && !effectiveIsOpen ? html`
                 <uui-textarea
                     class="comment-field"
-                    .value=${day.closedComment}
+                    .value=${day.closedComment ?? ''}
                     @change=${(e: Event) => this._updateComment(dayIndex, 'closedComment', (e.target as HTMLTextAreaElement).value)}
                     placeholder="Reason for being ${this._config.labelClosed || 'closed'}"
                     label="Reason for being ${this._config.labelClosed || 'closed'}">

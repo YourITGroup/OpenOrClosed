@@ -13,7 +13,7 @@ export const manifests: Array<UmbExtensionManifest> = [{
                 {
                     alias: 'excludeTimes',
                     label: 'Exclude Times?',
-                    description: 'Turns off teh ability to select times.',
+                    description: 'Turns off the ability to select times.',
                     propertyEditorUiAlias: 'Umb.PropertyEditorUi.Toggle',
                 },
                 {

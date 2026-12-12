@@ -1,6 +1,8 @@
 import { html, css, customElement } from '@umbraco-cms/backoffice/external/lit';
 import { BusinessHoursBaseElement, type BaseDayInterface, type BaseHoursConfig } from '../shared/business-hours-base.element.js';
 import { umbBindToValidation } from '@umbraco-cms/backoffice/validation';
+import { normalizeComments } from '../shared/normalize-comments.js';
+import { sortByDate } from './sort-days.js';
 import type { UmbPropertyEditorUiElement } from '@umbraco-cms/backoffice/property-editor';
 
 export interface SpecialDay extends BaseDayInterface {
@@ -55,6 +57,7 @@ export class OocPropertyEditorUiSpecialHoursElement extends BusinessHoursBaseEle
             this._removeOldDates();
         }
         
+        this.value = sortByDate(normalizeComments(this.value));
         this._days = [...this.value];
         this.requestUpdate();
     }
@@ -112,6 +115,18 @@ export class OocPropertyEditorUiSpecialHoursElement extends BusinessHoursBaseEle
         day.date = value;
         this._days = [...this._days];
         this._days[dayIndex] = day;
+        this._updateValue();
+    }
+
+    /**
+     * Re-sorts once the date is committed (not while it is still being typed, which would make the
+     * row jump away from under the editor's cursor).
+     */
+    private _commitDate() {
+        const sorted = sortByDate(this._days);
+        if (sorted.every((day, index) => day === this._days[index])) return;
+
+        this._days = sorted;
         this._updateValue();
     }
 
@@ -200,6 +215,7 @@ export class OocPropertyEditorUiSpecialHoursElement extends BusinessHoursBaseEle
                                         type="date"
                                         .value=${day.date || ''}
                                         @input=${(e: Event) => this._updateDate(dayIndex, (e.target as HTMLInputElement).value)}
+                                        @change=${() => this._commitDate()}
                                         placeholder="Select date"
                                         label="Select date"
                                         required

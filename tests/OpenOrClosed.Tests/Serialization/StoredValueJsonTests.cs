@@ -52,4 +52,21 @@ public class StoredValueJsonTests
     {
         StoredValueJson.Deserialize<List<DaysViewModel>>("not json").Should().BeNull();
     }
+
+    [Fact]
+    public void Deserialize_DoesNotLoseEveryEntryOverOneWithANullDate()
+    {
+        // SpecialDaysViewModel.Date is not nullable. Rejecting the null failed the whole list, so a
+        // single unsaved-looking entry made every special date on the page disappear.
+        const string stored = """
+            [{"date":"2099-12-25","isOpen":false,"hoursOfBusiness":[]},
+             {"date":null,"isOpen":false,"hoursOfBusiness":[]}]
+            """;
+
+        var days = StoredValueJson.Deserialize<List<SpecialDaysViewModel>>(stored)!;
+
+        days.Should().HaveCount(2);
+        days[0].Date.Should().Be(new DateTime(2099, 12, 25));
+        days[1].Date.Should().Be(default(DateTime));
+    }
 }

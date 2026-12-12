@@ -1,3 +1,4 @@
+using System.Text.Json;
 using OpenOrClosed.Core.Serialization;
 using OpenOrClosed.Core.ViewModels;
 
@@ -68,5 +69,40 @@ public class StoredValueJsonTests
         days.Should().HaveCount(2);
         days[0].Date.Should().Be(new DateTime(2099, 12, 25));
         days[1].Date.Should().Be(default(DateTime));
+    }
+
+    [Fact]
+    public void Deserialize_IgnoresNoZoneMembersInOldValues()
+    {
+        const string stored = """[{"dayoftheweek":"Monday","day":1,"isOpen":true,"hoursOfBusiness":[{"opensAt":"09:00:00","closesAt":"17:00:00"}]}]""";
+
+        var days = StoredValueJson.Deserialize<List<DaysViewModel>>(stored)!;
+
+        days[0].TimeZone.Should().BeNull();
+        days[0].HoursOfBusiness.Should().OnlyContain(h => h.OpensAtOffset == null && h.ClosesAtOffset == null);
+    }
+
+    [Fact]
+    public void Serialize_OmitsTheZoneMembersWhenTheyAreNull()
+    {
+        // Output without a zone has to stay byte-identical to what consumers get today.
+        var days = new DaysViewModel { DayOfTheWeek = "Monday", HoursOfBusiness = [new HoursViewModel()] };
+        var special = new SpecialDaysViewModel { HoursOfBusiness = [new HoursViewModel()] };
+
+        foreach (var json in new[] { JsonSerializer.Serialize(days), JsonSerializer.Serialize(special) })
+        {
+            json.Should().NotContain("timeZone").And.NotContain("opensAtOffset").And.NotContain("closesAtOffset");
+        }
+    }
+
+    [Fact]
+    public void Serialize_WritesTheZoneMembersWhenSet()
+    {
+        var hours = new HoursViewModel { OpensAtOffset = new DateTimeOffset(2026, 7, 1, 9, 0, 0, TimeSpan.FromHours(10)) };
+        var days = new DaysViewModel { DayOfTheWeek = "Monday", TimeZone = "Australia/Sydney", HoursOfBusiness = [hours] };
+
+        var json = JsonSerializer.Serialize(days);
+
+        json.Should().Contain("\"timeZone\":\"Australia/Sydney\"").And.Contain("\"opensAtOffset\":\"2026-07-01T09:00:00+10:00\"");
     }
 }

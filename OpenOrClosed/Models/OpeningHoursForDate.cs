@@ -11,4 +11,7 @@ public sealed class OpeningHoursForDate
 
     /// <summary>Set when a holiday applied on this date, otherwise null.</summary>
     public Holiday? Holiday { get; init; }
+
+    /// <summary>The IANA zone the hours are in, or null when none is configured.</summary>
+    public string? TimeZone { get; init; }
 }

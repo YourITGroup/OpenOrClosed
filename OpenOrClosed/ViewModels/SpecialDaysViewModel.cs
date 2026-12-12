@@ -21,4 +21,9 @@ public class SpecialDaysViewModel
 
     [JsonPropertyName("hoursOfBusiness")]
     public List<HoursViewModel> HoursOfBusiness { get; set; } = [];
+
+    /// <summary>The IANA zone the hours are in, or null when none is configured.</summary>
+    [JsonPropertyName("timeZone")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TimeZone { get; set; }
 }

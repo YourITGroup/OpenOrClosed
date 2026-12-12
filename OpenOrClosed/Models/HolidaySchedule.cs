@@ -14,4 +14,9 @@ public sealed class HolidaySchedule
 
     [JsonPropertyName("holidays")]
     public IReadOnlyList<Holiday> Holidays { get; init; } = [];
+
+    /// <summary>The IANA zone the hours are in, or null when none is configured.</summary>
+    [JsonPropertyName("timeZone")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TimeZone { get; init; }
 }

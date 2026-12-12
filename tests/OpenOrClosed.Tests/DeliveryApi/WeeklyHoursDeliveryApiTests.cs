@@ -5,6 +5,7 @@ using OpenOrClosed.Core.PropertyValueConverters;
 using OpenOrClosed.Tests.TestDoubles;
 using Umbraco.Cms.Core.Models.PublishedContent;
 using Umbraco.Cms.Core.PropertyEditors;
+using PreValues = OpenOrClosed.Core.Constants.PropertyEditors.PreValues;
 
 namespace OpenOrClosed.Tests.DeliveryApi;
 
@@ -174,5 +175,69 @@ public class WeeklyHoursDeliveryApiTests
         root.GetProperty("isOpen").GetBoolean().Should().BeTrue();
         root.GetProperty("ranges")[0].GetProperty("start").GetString().Should().Be("09:00");
         root.GetProperty("ranges")[0].GetProperty("end").GetString().Should().Be("12:30");
+    }
+
+    private static IPublishedPropertyType ZonedPropertyType(string zone) =>
+        PropertyTypeStub.For(
+            WeeklyHoursPropertyEditor.EditorAlias,
+            new Dictionary<string, object> { [PreValues.TimeZone] = zone });
+
+    private static List<WeeklyHoursDay> DeliveryApiValueFor(IPublishedPropertyType propertyType) =>
+        ((IEnumerable<WeeklyHoursDay>)Converter.ConvertIntermediateToDeliveryApiObject(
+            PublishedElementStub.For(), propertyType, PropertyCacheLevel.Element,
+            Converter.ConvertSourceToIntermediate(PublishedElementStub.For(), propertyType, StoredValue, false),
+            false, false)!).ToList();
+
+    [Fact]
+    public void WithZone_EveryDayCarriesIt()
+    {
+        var days = DeliveryApiValueFor(ZonedPropertyType("Australia/Sydney"));
+
+        days.Should().HaveCount(7).And.OnlyContain(day => day.TimeZone == "Australia/Sydney");
+    }
+
+    [Fact]
+    public void WithZone_RazorObjectCarriesItToo()
+    {
+        var propertyType = ZonedPropertyType("Australia/Sydney");
+        var owner = PublishedElementStub.For();
+
+        var days = ((IEnumerable<WeeklyHoursDay>)Converter.ConvertIntermediateToObject(
+            owner, propertyType, PropertyCacheLevel.Element,
+            Converter.ConvertSourceToIntermediate(owner, propertyType, StoredValue, false), false)!).ToList();
+
+        days.Should().HaveCount(7).And.OnlyContain(day => day.TimeZone == "Australia/Sydney");
+    }
+
+    [Fact]
+    public void WithoutZone_TimeZoneIsNull()
+    {
+        DeliveryApiValue(StoredValue).Should().OnlyContain(day => day.TimeZone == null);
+    }
+
+    [Fact]
+    public void WithoutZone_JsonHasNoTimeZoneKey()
+    {
+        // The no-zone output must stay byte-identical to what it was before time zones existed.
+        var json = JsonSerializer.Serialize(DeliveryApiValue(StoredValue),
+            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+
+        json.Should().NotContain("\"timeZone\"");
+    }
+
+    [Fact]
+    public void CacheLevel_StaysElement()
+    {
+        Converter.GetPropertyCacheLevel(ZonedPropertyType("Australia/Sydney")).Should().Be(PropertyCacheLevel.Element);
+    }
+
+    [Fact]
+    public void ConvertingTwiceWithDifferentZones_GivesEachZone()
+    {
+        // The converter holds no state, so a republished element with a new zone gets the new zone.
+        DeliveryApiValueFor(ZonedPropertyType("Australia/Sydney"))
+            .Should().OnlyContain(day => day.TimeZone == "Australia/Sydney");
+        DeliveryApiValueFor(ZonedPropertyType("Europe/London"))
+            .Should().OnlyContain(day => day.TimeZone == "Europe/London");
     }
 }

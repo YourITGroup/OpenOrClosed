@@ -193,6 +193,30 @@ A few behaviours worth knowing:
 
 ## Change Log
 
+### Version 17.4.1
+
+* **Special Business Hours are kept in date order** ([#96](https://github.com/umbraco-community/OpenOrClosed/issues/96)).
+  The editor sorts its entries when it loads and again once a date is picked (not while it is
+  being typed, so rows don't jump). The converted value and the Delivery API come out in date order
+  too, so existing content is ordered without being re-saved. Entries on the same date keep their
+  stored order.
+* **Fixed: comment fields showed "undefined" on values saved by OpenOrClosed 3.x**
+  ([#97](https://github.com/umbraco-community/OpenOrClosed/issues/97)). Those values leave out empty
+  comment keys; they are now filled in when the editor loads, without marking the document as
+  changed.
+* **Fixed: a cleared time was read as midnight.** With *Closed Hours Optional* on, clearing a close
+  time stores an empty string, which was read as 00:00, so the site said the business closed at
+  midnight. It now reads as no time. **This changes the Delivery API output:** a cleared close time
+  saved before this release now comes out as `closesAt: null` rather than a midnight time, and
+  `ClosesAt` in Razor is `null` rather than a `DateTime` at midnight.
+* **Fixed: one Special Business Hours entry with no date emptied the whole property.** An entry
+  added without picking a date failed to read, and took every other special date on the node with
+  it. Entries with no date are now left out of the output and the rest are kept.
+* **Fixed: a Standard Business Hours value stored as an empty list** showed no days and no way to
+  add any. It now starts from the default week.
+* The *By appointment only* toggle now has an accessible label, and a typo in the *Exclude Times*
+  description is fixed ([#95](https://github.com/umbraco-community/OpenOrClosed/issues/95)).
+
 ### Version 17.4.0
 
 * Added **Preset Hours** to the Weekly Hours and Holidays data types: configure blocks of hours

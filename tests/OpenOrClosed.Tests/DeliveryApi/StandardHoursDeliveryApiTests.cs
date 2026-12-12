@@ -1,10 +1,12 @@
 using System.Text.Json;
 using OpenOrClosed.Core.PropertyEditors;
 using OpenOrClosed.Core.PropertyValueConverters;
+using OpenOrClosed.Core.TimeZones;
 using OpenOrClosed.Core.ViewModels;
 using OpenOrClosed.Tests.TestDoubles;
 using Umbraco.Cms.Core.Models.PublishedContent;
 using Umbraco.Cms.Core.PropertyEditors;
+using PreValues = OpenOrClosed.Core.Constants.PropertyEditors.PreValues;
 
 namespace OpenOrClosed.Tests.DeliveryApi;
 
@@ -206,5 +208,114 @@ public class StandardHoursDeliveryApiTests
 
         bankHolidays.DayOfTheWeek.Should().Be("Bank Holidays");
         bankHolidays.HoursOfBusiness.Should().BeEmpty();
+    }
+
+    private static readonly ResolvedTimeZone Sydney = HoursTimeZone.Find("Australia/Sydney")!;
+
+    private static readonly JsonSerializerOptions CamelCase = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    [Fact]
+    public void WithoutZone_OutputIsUnchanged()
+    {
+        // Golden: with no zone, the hours row serialises exactly as it did before time zones existed,
+        // carrying the server's offset. The offset is derived so the test passes on any machine.
+        var intermediate = (List<DaysViewModel>)Intermediate(StoredValue)!;
+        var days = StandardHoursConverter.AnchorToCurrentWeek(intermediate, new DateTime(2026, 12, 16, 0, 0, 0, DateTimeKind.Local)).ToList();
+
+        var offset = TimeZoneInfo.Local.GetUtcOffset(new DateTime(2026, 12, 14, 9, 0, 0));
+        var offsetText = (offset < TimeSpan.Zero ? "-" : "+") + offset.ToString("hh\\:mm");
+        var closeOffset = TimeZoneInfo.Local.GetUtcOffset(new DateTime(2026, 12, 14, 17, 0, 0));
+        var closeOffsetText = (closeOffset < TimeSpan.Zero ? "-" : "+") + closeOffset.ToString("hh\\:mm");
+
+        var monday = days.Single(day => day.Day == DayOfWeek.Monday);
+        JsonSerializer.Serialize(monday.HoursOfBusiness[0], CamelCase).Should().Be(
+            $$"""{"opensAt":"2026-12-14T09:00:00{{offsetText}}","closesAt":"2026-12-14T17:00:00{{closeOffsetText}}","comment":"","byAppointmentOnly":false}""");
+
+        var dayJson = JsonSerializer.Serialize(monday, CamelCase);
+        dayJson.Should().NotContain("timeZone").And.NotContain("opensAtOffset").And.NotContain("closesAtOffset");
+        monday.TimeZone.Should().BeNull();
+        monday.HoursOfBusiness[0].OpensAtOffset.Should().BeNull();
+        monday.HoursOfBusiness[0].ClosesAtOffset.Should().BeNull();
+    }
+
+    [Fact]
+    public void WithZone_OpensAtHasNoOffset_AndOffsetMemberIsTheInstant()
+    {
+        var intermediate = (List<DaysViewModel>)Intermediate(StoredValue)!;
+        var today = HoursDate.TodayIn(Sydney, new DateTimeOffset(2026, 12, 16, 3, 0, 0, TimeSpan.Zero));
+
+        var monday = StandardHoursConverter.AnchorToCurrentWeek(intermediate, today, Sydney).Single(day => day.Day == DayOfWeek.Monday);
+
+        monday.TimeZone.Should().Be("Australia/Sydney");
+        var hours = monday.HoursOfBusiness[0];
+        hours.OpensAtOffset.Should().Be(new DateTimeOffset(2026, 12, 14, 9, 0, 0, TimeSpan.FromHours(11)));
+
+        using var document = JsonDocument.Parse(JsonSerializer.Serialize(hours, CamelCase));
+        document.RootElement.GetProperty("opensAt").GetString().Should().Be("2026-12-14T09:00:00");
+        document.RootElement.GetProperty("opensAtOffset").GetString().Should().Be("2026-12-14T09:00:00+11:00");
+    }
+
+    [Fact]
+    public void WithZone_MondayMorningInSydney_AnchorsToSydneysWeek()
+    {
+        // 21:30 UTC on Sunday 13 Dec is 08:30 on Monday 14 Dec in Sydney: a new week there, still the old one in UTC.
+        var intermediate = (List<DaysViewModel>)Intermediate(StoredValue)!;
+        var today = HoursDate.TodayIn(Sydney, new DateTimeOffset(2026, 12, 13, 21, 30, 0, TimeSpan.Zero));
+
+        var days = StandardHoursConverter.AnchorToCurrentWeek(intermediate, today, Sydney).ToList();
+
+        days.Single(day => day.Day == DayOfWeek.Monday).HoursOfBusiness[0].OpensAt!.Value.Date.Should().Be(new DateTime(2026, 12, 14));
+    }
+
+    [Fact]
+    public void WithZone_ClearedCloseTime_HasNullOffset()
+    {
+        const string stored = """
+            [{"dayoftheweek":"Monday","day":1,"isOpen":true,
+              "hoursOfBusiness":[{"opensAt":"09:00:00","closesAt":"","comment":""}]}]
+            """;
+        var intermediate = (List<DaysViewModel>)Intermediate(stored)!;
+
+        var hours = StandardHoursConverter.AnchorToCurrentWeek(intermediate, new DateTime(2026, 12, 16), Sydney).Single().HoursOfBusiness.Single();
+
+        hours.ClosesAt.Should().BeNull();
+        hours.ClosesAtOffset.Should().BeNull();
+        hours.OpensAtOffset.Should().NotBeNull();
+    }
+
+    [Fact]
+    public void Converter_ReadsZoneFromOwnerProperty()
+    {
+        var propertyType = PropertyTypeStub.For(
+            StandardHoursPropertyEditor.EditorAlias,
+            new Dictionary<string, object> { [PreValues.TimeZoneProperty] = "timeZone" });
+        var owner = PublishedElementStub.For(("timeZone", "Australia/Sydney", false));
+
+        var intermediate = Converter.ConvertSourceToIntermediate(owner, propertyType, StoredValue, false);
+        var days = ((IEnumerable<DaysViewModel>)Converter.ConvertIntermediateToDeliveryApiObject(
+            owner, propertyType, PropertyCacheLevel.Element, intermediate, false, false)!).ToList();
+
+        days.Should().NotBeEmpty().And.OnlyContain(day => day.TimeZone == "Australia/Sydney");
+    }
+
+    [Fact]
+    public void StoredTimeZoneAndOffsetKeys_AreOverwrittenByTheResolvedZone()
+    {
+        // Nothing the editor ever wrote should be trusted for these members - they come from the zone.
+        const string stored = """
+            [{"dayoftheweek":"Monday","day":1,"isOpen":true,"timeZone":"Europe/London",
+              "hoursOfBusiness":[{"opensAt":"09:00:00","closesAt":"17:00:00","opensAtOffset":"2026-01-01T09:00:00+00:00"}]}]
+            """;
+        var intermediate = (List<DaysViewModel>)Intermediate(stored)!;
+        var today = new DateTime(2026, 12, 16);
+
+        var withZone = StandardHoursConverter.AnchorToCurrentWeek(intermediate, today, Sydney).Single();
+        withZone.TimeZone.Should().Be("Australia/Sydney");
+        withZone.HoursOfBusiness[0].OpensAtOffset.Should().Be(new DateTimeOffset(2026, 12, 14, 9, 0, 0, TimeSpan.FromHours(11)));
+
+        var withoutZone = StandardHoursConverter.AnchorToCurrentWeek(intermediate, today).Single();
+        withoutZone.TimeZone.Should().BeNull();
+        withoutZone.HoursOfBusiness[0].OpensAtOffset.Should().BeNull();
+        withoutZone.HoursOfBusiness[0].ClosesAtOffset.Should().BeNull();
     }
 }

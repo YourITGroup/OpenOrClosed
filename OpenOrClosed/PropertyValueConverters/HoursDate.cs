@@ -1,4 +1,5 @@
 using OpenOrClosed.Core.TimeZones;
+using OpenOrClosed.Core.ViewModels;
 
 namespace OpenOrClosed.Core.PropertyValueConverters;
 
@@ -17,6 +18,26 @@ internal static class HoursDate
     /// <summary>Moves a stored time onto <paramref name="date"/>, keeping only its time of day.</summary>
     internal static DateTime? OnDate(DateTime date, DateTime? time)
         => time is null ? null : date.Date.Add(time.Value.TimeOfDay);
+
+    /// <summary>
+    /// Puts stored hours on <paramref name="date"/>. With a zone the times stay wall-clock and the
+    /// instants go in the offset members; without one the offset members stay null.
+    /// </summary>
+    internal static HoursViewModel Place(DateTime date, HoursViewModel hours, ResolvedTimeZone? zone)
+    {
+        var opensAt = OnDate(date, hours.OpensAt);
+        var closesAt = OnDate(date, hours.ClosesAt);
+
+        return new HoursViewModel
+        {
+            OpensAt = opensAt,
+            ClosesAt = closesAt,
+            Comment = hours.Comment,
+            ByAppointmentOnly = hours.ByAppointmentOnly,
+            OpensAtOffset = zone is null || opensAt is null ? null : ToOffset(opensAt.Value, zone.Zone),
+            ClosesAtOffset = zone is null || closesAt is null ? null : ToOffset(closesAt.Value, zone.Zone),
+        };
+    }
 
     /// <summary>
     /// Today's date: the zone's when there is one (<see cref="DateTimeKind.Unspecified"/>), otherwise

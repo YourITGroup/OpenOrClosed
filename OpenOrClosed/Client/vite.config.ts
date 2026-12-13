@@ -1,10 +1,34 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from "vite";
+import { configDefaults } from "vitest/config";
 
 export default defineConfig({
   test: {
-    environment: "node",
-    include: ["src/**/*.test.ts"],
+    projects: [
+      {
+        // Pure logic and API classes. Stays on node: it is fast, and manifest modules imported
+        // here must not need a DOM (see src/localization/en.test.ts).
+        extends: true,
+        test: {
+          name: "unit",
+          environment: "node",
+          include: ["src/**/*.test.ts"],
+          exclude: [...configDefaults.exclude, "src/**/*.element.test.ts"],
+        },
+      },
+      {
+        // Lit elements, rendered into happy-dom. The backoffice packages ship directory imports
+        // that node's ESM loader refuses, so they are inlined (transformed by vite) here.
+        extends: true,
+        test: {
+          name: "component",
+          environment: "happy-dom",
+          include: ["src/**/*.element.test.ts"],
+          setupFiles: ["src/test/component-setup.ts"],
+          server: { deps: { inline: [/@umbraco/] } },
+        },
+      },
+    ],
   },
   build: {
     lib: {

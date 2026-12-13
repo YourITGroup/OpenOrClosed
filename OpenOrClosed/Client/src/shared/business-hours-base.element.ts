@@ -2,6 +2,9 @@ import { UmbElementMixin } from '@umbraco-cms/backoffice/element-api';
 import { UmbChangeEvent } from '@umbraco-cms/backoffice/event';
 import { umbBindToValidation } from '@umbraco-cms/backoffice/validation';
 import { html, LitElement, property, state } from '@umbraco-cms/backoffice/external/lit';
+import { readTimeZoneSettings } from './time-zone.js';
+import { OocTimeZoneSourceController, type OocTimeZoneState } from '../time-zone/time-zone-source.controller.js';
+import '../time-zone/ooc-time-zone-line.element.js';
 
 export interface HoursOfBusiness {
     opensAt: string | null;
@@ -53,6 +56,14 @@ export abstract class BusinessHoursBaseElement<T extends BaseDayInterface, C ext
     @state()
     protected _days: T[] = [];
 
+    /** Which zone these hours are in. Read-only display, so it never touches `value`. */
+    @state()
+    protected _zoneState: OocTimeZoneState = { source: 'none', settled: true };
+
+    protected _zoneSource = new OocTimeZoneSourceController(this, (state) => {
+        this._zoneState = state;
+        this._onZoneState(state);
+    });
 
     protected abstract _defaultConfig: C;
 
@@ -107,6 +118,26 @@ export abstract class BusinessHoursBaseElement<T extends BaseDayInterface, C ext
         });
         
         this._config = mergedConfig;
+
+        // Pushed before `_initializeValue` runs, so a data type zone is known to it straight away.
+        this._zoneSource.setSettings(readTimeZoneSettings(this._configEntries()));
+    }
+
+    /** The config as alias/value pairs, whichever of the two shapes `_mergeConfig` accepts it in. */
+    private _configEntries(): Array<{ alias: string; value: unknown }> {
+        if (Array.isArray(this.config)) return this.config;
+        if (this.config && typeof this.config === 'object') {
+            return Object.entries(this.config).map(([alias, value]) => ({ alias, value }));
+        }
+        return [];
+    }
+
+    /** Called with every new zone state. Special Hours uses it to run a removal it deferred. */
+    protected _onZoneState(_state: OocTimeZoneState): void {}
+
+    /** The zone line, rendered first, above the rows. Renders nothing when no zone is configured. */
+    protected _renderTimeZoneLine() {
+        return html`<ooc-time-zone-line .state=${this._zoneState}></ooc-time-zone-line>`;
     }
 
     protected abstract _initializeValue(): void;
@@ -457,6 +488,7 @@ export abstract class BusinessHoursBaseElement<T extends BaseDayInterface, C ext
                             
                             ${this._config.showAppointmentOnly ? html`
                                     <uui-toggle
+                                        label="By appointment only"
                                         .checked=${hours.byAppointmentOnly || false}
                                         @change=${() => this._toggleAppointmentOnly(dayIndex, hoursIndex)}>
                                         By appointment only
@@ -479,7 +511,7 @@ export abstract class BusinessHoursBaseElement<T extends BaseDayInterface, C ext
                         ${!this._config.hideCommentField && !this._config.excludeTimes ? html`
                             <uui-textarea
                                 class="comment-field"
-                                .value=${hours.comment}
+                                .value=${hours.comment ?? ''}
                                 @change=${(e: Event) => this._updateHoursComment(dayIndex, hoursIndex, (e.target as HTMLTextAreaElement).value)}
                                 placeholder="Comment for these hours"
                                 label="Comment for these hours">
@@ -490,7 +522,7 @@ export abstract class BusinessHoursBaseElement<T extends BaseDayInterface, C ext
                     ${!this._config.hideCommentField && day.hoursOfBusiness.length === 0 ? html`
                         <uui-textarea
                             class="comment-field"
-                            .value=${day.openComment}
+                            .value=${day.openComment ?? ''}
                             @change=${(e: Event) => this._updateComment(dayIndex, 'openComment', (e.target as HTMLTextAreaElement).value)}
                             placeholder="Reason for being ${this._config.labelOpen || 'open'}"
                             label="Reason for being ${this._config.labelOpen || 'open'}">
@@ -530,7 +562,7 @@ export abstract class BusinessHoursBaseElement<T extends BaseDayInterface, C ext
             ${!this._config.hideCommentField && !effectiveIsOpen ? html`
                 <uui-textarea
                     class="comment-field"
-                    .value=${day.closedComment}
+                    .value=${day.closedComment ?? ''}
                     @change=${(e: Event) => this._updateComment(dayIndex, 'closedComment', (e.target as HTMLTextAreaElement).value)}
                     placeholder="Reason for being ${this._config.labelClosed || 'closed'}"
                     label="Reason for being ${this._config.labelClosed || 'closed'}">

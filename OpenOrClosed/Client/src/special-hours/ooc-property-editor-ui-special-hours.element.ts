@@ -1,6 +1,10 @@
 import { html, css, customElement } from '@umbraco-cms/backoffice/external/lit';
 import { BusinessHoursBaseElement, type BaseDayInterface, type BaseHoursConfig } from '../shared/business-hours-base.element.js';
 import { umbBindToValidation } from '@umbraco-cms/backoffice/validation';
+import { normalizeComments } from '../shared/normalize-comments.js';
+import { todayIn } from '../shared/time-zone.js';
+import type { OocTimeZoneState } from '../time-zone/time-zone-source.controller.js';
+import { sortByDate } from './sort-days.js';
 import type { UmbPropertyEditorUiElement } from '@umbraco-cms/backoffice/property-editor';
 
 export interface SpecialDay extends BaseDayInterface {
@@ -46,28 +50,58 @@ export class OocPropertyEditorUiSpecialHoursElement extends BusinessHoursBaseEle
         });
     }
 
+    /**
+     * Set while past dates are due to be removed but the zone is still being read from the
+     * `timeZoneProperty`. Removing under the data type fallback's today, and then under the
+     * property's, could drop an entry the real today keeps (Review Focus 5). The removal itself is
+     * idempotent and may run again on a later re-initialise; this only stops it acting on a zone
+     * that is about to be replaced.
+     */
+    private _removalPending = false;
+
+    protected _updateValue() {
+        // Once the editor has edited, its value is what the workspace holds: pruning it when the
+        // zone settles afterwards would remove dates without the editor ever seeing it happen.
+        this._removalPending = false;
+        super._updateValue();
+    }
+
     protected _initializeValue() {
         if (!this.value || !Array.isArray(this.value)) {
             this.value = [];
         }
-        
+
+        this._removalPending = false;
         if (this._config.removeOldDates) {
-            this._removeOldDates();
+            const zone = this._zoneSource.state;
+            if (zone.settled) this._removeOldDates(todayIn(zone.zone));
+            else this._removalPending = true;
         }
         
+        this.value = sortByDate(normalizeComments(this.value));
         this._days = [...this.value];
         this.requestUpdate();
     }
 
-    private _removeOldDates() {
-        // Compare as plain calendar dates. `new Date('2026-08-19')` is parsed as UTC midnight, so
-        // comparing it against a local Date drops today's entry in negative UTC offsets.
-        const today = new Date();
-        const currentDate = this._toDateKey(today.getFullYear(), today.getMonth() + 1, today.getDate());
+    protected _onZoneState(state: OocTimeZoneState) {
+        if (!this._removalPending || !state.settled) return;
+        this._removalPending = false;
 
+        // Part of loading, like the removal in `_initializeValue`, so no change event: the value
+        // the workspace holds is only replaced once the editor makes a real edit.
+        this._removeOldDates(todayIn(state.zone));
+        this._days = [...this.value];
+    }
+
+    /**
+     * `today` is `YYYY-MM-DD` in the effective zone. Dates are compared as plain calendar dates:
+     * `new Date('2026-08-19')` is parsed as UTC midnight, so comparing it against a local Date
+     * drops today's entry in negative UTC offsets.
+     */
+    private _removeOldDates(today: string) {
         this.value = this.value.filter(day => {
             if (!day.date) return true;
-            return this._dateKey(day.date) >= currentDate;
+            return this._dateKey(day.date) >= today;
         });
     }
 
@@ -112,6 +146,18 @@ export class OocPropertyEditorUiSpecialHoursElement extends BusinessHoursBaseEle
         day.date = value;
         this._days = [...this._days];
         this._days[dayIndex] = day;
+        this._updateValue();
+    }
+
+    /**
+     * Re-sorts once the date is committed (not while it is still being typed, which would make the
+     * row jump away from under the editor's cursor).
+     */
+    private _commitDate() {
+        const sorted = sortByDate(this._days);
+        if (sorted.every((day, index) => day === this._days[index])) return;
+
+        this._days = sorted;
         this._updateValue();
     }
 
@@ -191,6 +237,7 @@ export class OocPropertyEditorUiSpecialHoursElement extends BusinessHoursBaseEle
 
     render() {
         return html`
+            ${this._renderTimeZoneLine()}
             <div>
                 ${this._days.map((day, dayIndex) => html`
                     <div class="special-day">
@@ -200,6 +247,7 @@ export class OocPropertyEditorUiSpecialHoursElement extends BusinessHoursBaseEle
                                         type="date"
                                         .value=${day.date || ''}
                                         @input=${(e: Event) => this._updateDate(dayIndex, (e.target as HTMLInputElement).value)}
+                                        @change=${() => this._commitDate()}
                                         placeholder="Select date"
                                         label="Select date"
                                         required

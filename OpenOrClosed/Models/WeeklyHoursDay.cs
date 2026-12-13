@@ -19,6 +19,11 @@ public sealed class WeeklyHoursDay
     [JsonPropertyName("isOpen")]
     public bool IsOpen => Ranges.Count > 0;
 
+    /// <summary>The IANA zone the hours are in, or null when none is configured.</summary>
+    [JsonPropertyName("timeZone")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TimeZone { get; init; }
+
     internal static string NameOf(DayOfWeek day)
         => CultureInfo.CurrentCulture.DateTimeFormat.GetDayName(day);
 }

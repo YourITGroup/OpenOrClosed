@@ -11,6 +11,17 @@ export default {
         weeklyHoursLabel: 'Weekly Hours',
         holidaysLabel: 'Holidays',
         presetHoursLabel: 'Preset Hours',
+        timeZoneLabel: 'Time Zone',
+        timeZoneNotAllowed: 'not allowed',
+
+        // Zone line above an hours editor
+        timeZoneLine: (zone: string, offset: string, property: string) => `Times are in ${zone} (${offset}) · from "${property}"`,
+        timeZoneLineDataType: (zone: string, offset: string) => `Times are in ${zone} (${offset}) · from data type`,
+        timeZoneNoteEmpty: (property: string) => `"${property}" is empty`,
+        timeZoneNoteMissing: (property: string) => `"${property}" isn't on this element`,
+        timeZoneNoteInvalid: (property: string) => `"${property}" isn't a recognised time zone`,
+        timeZoneWarningMissing: (property: string) => `No property "${property}" here, and no data type time zone to fall back on`,
+        timeZoneWarningVariant: (property: string) => `"${property}" varies by culture - make it invariant`,
 
         // Data type settings
         settingTimeFormat: 'Time Format',
@@ -29,6 +40,15 @@ export default {
         settingPresetHours: 'Preset Hours',
         settingPresetHoursDescription:
             'Blocks of hours you can add to a day in one click. On Holidays this is a pattern held in the data type — not the Default holiday hours this node falls back to. Leave it empty to add hours one block at a time.',
+
+        settingTimeZones: 'Time zones',
+        settingTimeZonesDescription: 'The time zones an editor can choose from. Leave on all to offer every zone.',
+        settingTimeZone: 'Time zone',
+        settingTimeZoneDescription:
+            'The time zone these hours are in. Used when the property below is not set, is empty, or is not on the page.',
+        settingTimeZoneProperty: 'Time zone property',
+        settingTimeZonePropertyDescription:
+            'Alias of a property on the same page or block that holds the time zone - for example a Time Zone picker. Must not vary by culture.',
 
         // Holidays editor
         defaultHolidayHours: 'Default holiday hours',

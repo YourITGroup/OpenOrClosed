@@ -1,13 +1,15 @@
+using Microsoft.Extensions.Logging;
 using OpenOrClosed.Core.Models;
 using OpenOrClosed.Core.PropertyEditors;
 using OpenOrClosed.Core.Serialization;
+using OpenOrClosed.Core.TimeZones;
 using Umbraco.Cms.Core.Models.PublishedContent;
 using Umbraco.Cms.Core.PropertyEditors;
 using Umbraco.Cms.Core.PropertyEditors.DeliveryApi;
 
 namespace OpenOrClosed.Core.PropertyValueConverters;
 
-public class HolidaysConverter : PropertyValueConverterBase, IDeliveryApiPropertyValueConverter
+public class HolidaysConverter(ILogger<HolidaysConverter>? logger = null) : PropertyValueConverterBase, IDeliveryApiPropertyValueConverter
 {
     public override bool IsConverter(IPublishedPropertyType propertyType)
         => HolidaysPropertyEditor.EditorAlias == propertyType.EditorAlias;
@@ -37,7 +39,7 @@ public class HolidaysConverter : PropertyValueConverterBase, IDeliveryApiPropert
     public override object? ConvertIntermediateToObject(
         IPublishedElement owner, IPublishedPropertyType propertyType,
         PropertyCacheLevel referenceCacheLevel, object? inter, bool preview)
-        => Project(inter as HolidaySchedule, RemoveExpired(propertyType), Today);
+        => ProjectInZone(owner, propertyType, inter);
 
     public PropertyCacheLevel GetDeliveryApiPropertyCacheLevel(IPublishedPropertyType propertyType)
         => GetPropertyCacheLevel(propertyType);
@@ -48,9 +50,19 @@ public class HolidaysConverter : PropertyValueConverterBase, IDeliveryApiPropert
     public object? ConvertIntermediateToDeliveryApiObject(
         IPublishedElement owner, IPublishedPropertyType propertyType,
         PropertyCacheLevel referenceCacheLevel, object? inter, bool preview, bool expanding)
-        => Project(inter as HolidaySchedule, RemoveExpired(propertyType), Today);
+        => ProjectInZone(owner, propertyType, inter);
 
-    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
+    // One resolution per conversion, so "today" and the reported zone can never disagree.
+    private HolidaySchedule ProjectInZone(IPublishedElement owner, IPublishedPropertyType propertyType, object? inter)
+    {
+        var zone = HoursTimeZone.Resolve(owner, propertyType, logger);
+
+        return Project(
+            inter as HolidaySchedule,
+            RemoveExpired(propertyType),
+            DateOnly.FromDateTime(HoursDate.TodayIn(zone, DateTimeOffset.UtcNow)),
+            zone?.Id);
+    }
 
     private static bool RemoveExpired(IPublishedPropertyType propertyType)
         => DataTypeConfig.Toggle(
@@ -65,11 +77,11 @@ public class HolidaysConverter : PropertyValueConverterBase, IDeliveryApiPropert
     /// never be mutated here. <paramref name="today"/> is a parameter so this is testable against
     /// fixed dates.
     /// </remarks>
-    internal static HolidaySchedule Project(HolidaySchedule? stored, bool removeExpired, DateOnly today)
+    internal static HolidaySchedule Project(HolidaySchedule? stored, bool removeExpired, DateOnly today, string? timeZone = null)
     {
         if (stored is null)
         {
-            return new HolidaySchedule();
+            return new HolidaySchedule { TimeZone = timeZone };
         }
 
         IEnumerable<Holiday> holidays = stored.Holidays ?? [];
@@ -81,6 +93,7 @@ public class HolidaysConverter : PropertyValueConverterBase, IDeliveryApiPropert
 
         return new HolidaySchedule
         {
+            TimeZone = timeZone,
             DefaultHours = Copy(stored.DefaultHours),
             Holidays =
             [

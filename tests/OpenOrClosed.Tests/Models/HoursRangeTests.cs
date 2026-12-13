@@ -51,6 +51,12 @@ public class HoursRangeTests
     [InlineData("\"9:00\"")]
     [InlineData("\"25:00\"")]
     [InlineData("\"nope\"")]
+    [InlineData("\"24:30\"")]      // 24 is only allowed as the end of the day
+    [InlineData("\"12:60\"")]
+    [InlineData("\"09:00:00\"")]   // the timeline editor never writes seconds
+    [InlineData("\"\"")]
+    [InlineData("900")]
+    [InlineData("null")]
     public void Deserialize_RejectsAMalformedTime(string stored)
     {
         var act = () => JsonSerializer.Deserialize<HoursRange>($$"""{"start":{{stored}},"end":"17:00"}""");

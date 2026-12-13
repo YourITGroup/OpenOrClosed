@@ -60,4 +60,36 @@ public class DataTypeConfigTests
         HolidaysPropertyEditor.EditorAlias.Should().Be("OpenOrClosed.Holidays");
         HolidaysPropertyEditor.UiEditorAlias.Should().Be("OpenOrClosed.PropertyEditorUi.Holidays");
     }
+
+    private static string? ReadText(object? stored)
+    {
+        var configuration = stored is null
+            ? new Dictionary<string, object>()
+            : new Dictionary<string, object> { ["timeZone"] = stored };
+
+        return DataTypeConfig.Text(
+            PropertyTypeStub.For(StandardHoursPropertyEditor.EditorAlias, configuration), "timeZone");
+    }
+
+    [Fact]
+    public void Text_ReadsAString() => ReadText("Australia/Sydney").Should().Be("Australia/Sydney");
+
+    [Fact]
+    public void Text_ReadsAStringJsonElement()
+    {
+        var element = System.Text.Json.JsonDocument.Parse("\"Australia/Sydney\"").RootElement;
+
+        ReadText(element).Should().Be("Australia/Sydney");
+    }
+
+    [Fact]
+    public void Text_TrimsPadding() => ReadText("  Australia/Sydney ").Should().Be("Australia/Sydney");
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Text_BlankIsNull(string stored) => ReadText(stored).Should().BeNull();
+
+    [Fact]
+    public void Text_AbsentIsNull() => ReadText(null).Should().BeNull();
 }

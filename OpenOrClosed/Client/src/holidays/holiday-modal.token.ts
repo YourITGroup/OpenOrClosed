@@ -11,6 +11,8 @@ export interface OocHolidayModalData {
     presetHours: HoursRange[];
     use24Hour: boolean;
     showAppointmentOnly: boolean;
+    /** The effective zone, already validated, so a new holiday defaults to that zone's today. */
+    timeZone?: string;
 }
 
 export interface OocHolidayModalValue {

@@ -66,6 +66,10 @@ jobs:
     - name: Build Client
       run: npm run build
       working-directory: ${{env.CLIENT_PROJECT}}
+
+    - name: Test Client
+      run: npm test
+      working-directory: ${{env.CLIENT_PROJECT}}
   
     - name: Build
       run: dotnet build ${{ env.PLUGIN_PROJECT }} --configuration Release

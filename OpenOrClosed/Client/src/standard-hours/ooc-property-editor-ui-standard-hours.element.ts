@@ -1,5 +1,6 @@
 import { html, css, customElement } from '@umbraco-cms/backoffice/external/lit';
 import { BusinessHoursBaseElement, type BaseDayInterface, type BaseHoursConfig } from '../shared/business-hours-base.element.js';
+import { normalizeComments } from '../shared/normalize-comments.js';
 import type { UmbPropertyEditorUiElement } from '@umbraco-cms/backoffice/property-editor';
 
 export interface StandardDay extends BaseDayInterface {
@@ -51,7 +52,9 @@ export class OocPropertyEditorUiStandardHoursElement extends BusinessHoursBaseEl
     protected _initializeValue() {
         const dotwLength = this._config.showBankHolidays ? 8 : 7;
         
-        if (!this.value || !Array.isArray(this.value)) {
+        // An empty list counts as no value: with no days there is no toggle to press, so the editor
+        // would be stuck showing nothing. The element's own default is `[]` as well.
+        if (!Array.isArray(this.value) || this.value.length === 0) {
             const newValue = [];
             for (let i = 0; i < dotwLength; i++) {
                 newValue.push(this._createDay(i));
@@ -73,6 +76,7 @@ export class OocPropertyEditorUiStandardHoursElement extends BusinessHoursBaseEl
             this.value = updatedValue;
         }
         
+        this.value = normalizeComments(this.value);
         this._days = [...this.value];
         this.requestUpdate();
     }
@@ -174,6 +178,7 @@ export class OocPropertyEditorUiStandardHoursElement extends BusinessHoursBaseEl
 
     render() {
         return html`
+            ${this._renderTimeZoneLine()}
             <div>
                 ${this._days.map((day, dayIndex) => html`
                     <div class="standard-day">

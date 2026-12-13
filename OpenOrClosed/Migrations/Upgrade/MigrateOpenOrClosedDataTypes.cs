@@ -23,18 +23,7 @@ internal sealed class MigrateOpenOrClosedDataTypes(IMigrationContext context, IK
         }
         DataTypeEditorAliasMigrationData[] migrationData = jsonSerializer.Deserialize<DataTypeEditorAliasMigrationData[]>(dataEditorSplitCollectionData) ?? [];
 
-        // Work out the UI alias each of our Data Types should end up with. Depending on how the
-        // Data Type was upgraded, our alias may have been recorded as the editor alias, the editor
-        // UI alias, or both - so match on either.
-        var uiAliasByDataTypeId = new Dictionary<int, string>();
-        foreach (var data in migrationData)
-        {
-            var uiAlias = ToUiEditorAlias(data.EditorAlias) ?? ToUiEditorAlias(data.EditorUiAlias);
-            if (uiAlias is not null)
-            {
-                uiAliasByDataTypeId[data.DataTypeId] = uiAlias;
-            }
-        }
+        var uiAliasByDataTypeId = ResolveUiAliases(migrationData);
 
         // Nothing of ours in this site - bail out before building a query with an empty IN () clause.
         if (uiAliasByDataTypeId.Count == 0)
@@ -78,6 +67,29 @@ internal sealed class MigrateOpenOrClosedDataTypes(IMigrationContext context, IK
         return Task.CompletedTask;
     }
 
+    /// <summary>
+    /// Works out the UI alias each of our Data Types should end up with, keyed by Data Type id.
+    /// Data Types that are not ours are left out, so an empty result means there is nothing to do.
+    /// </summary>
+    /// <remarks>
+    /// Depending on how the Data Type was upgraded, our alias may have been recorded as the editor
+    /// alias, the editor UI alias, or both - so match on either, preferring the editor alias.
+    /// </remarks>
+    internal static Dictionary<int, string> ResolveUiAliases(IEnumerable<DataTypeEditorAliasMigrationData> migrationData)
+    {
+        var uiAliasByDataTypeId = new Dictionary<int, string>();
+        foreach (var data in migrationData)
+        {
+            var uiAlias = ToUiEditorAlias(data.EditorAlias) ?? ToUiEditorAlias(data.EditorUiAlias);
+            if (uiAlias is not null)
+            {
+                uiAliasByDataTypeId[data.DataTypeId] = uiAlias;
+            }
+        }
+
+        return uiAliasByDataTypeId;
+    }
+
     private static string? ToUiEditorAlias(string? alias) => alias switch
     {
         SpecialHoursPropertyEditor.EditorAlias => SpecialHoursPropertyEditor.UiEditorAlias,
@@ -85,7 +97,8 @@ internal sealed class MigrateOpenOrClosedDataTypes(IMigrationContext context, IK
         _ => null,
     };
 
-    private class DataTypeEditorAliasMigrationData
+    /// <summary>One entry of the record Umbraco keeps of the Data Types it split during its own upgrade.</summary>
+    internal sealed class DataTypeEditorAliasMigrationData
     {
         [JsonPropertyName("DataTypeId")]
         public int DataTypeId { get; set; }

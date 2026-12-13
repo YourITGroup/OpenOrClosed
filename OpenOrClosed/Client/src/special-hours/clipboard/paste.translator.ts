@@ -1,17 +1,11 @@
 import { UmbControllerBase } from '@umbraco-cms/backoffice/class-api';
 import type { UmbClipboardPastePropertyValueTranslator } from '@umbraco-cms/backoffice/clipboard';
 import { unwrapEntryValue, type OocClipboardEntryValue } from '../../clipboard/entry-value.js';
+import { isKnownZone, readTimeZoneSettings, todayIn } from '../../shared/time-zone.js';
 import type { SpecialDay } from '../ooc-property-editor-ui-special-hours.element.js';
 
 /** Umbraco hands a property editor its config as this array, values sometimes stringified. */
 export type OocPropertyEditorConfig = Array<{ alias: string; value: unknown }>;
-
-/** `YYYY-MM-DD` for today in the browser's own timezone. `new Date(iso)` would parse as UTC. */
-function todayKey(): string {
-    const now = new Date();
-    const pad = (value: number) => String(value).padStart(2, '0');
-    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-}
 
 /** `YYYY-MM-DD` from a stored date, ignoring any time or timezone that came with it. */
 function dateKey(date: string): string {
@@ -53,7 +47,12 @@ export class OocSpecialHoursClipboardPasteTranslator
         // `removeOldDates` defaults to true in the data type's defaultData, so an absent setting is on.
         if (!readBoolean(config ?? [], 'removeOldDates', true)) return true;
 
-        const today = todayKey();
+        // A translator has no property dataset, so a zone held in the `timeZoneProperty` is out of
+        // its sight: it uses the data type zone, or the browser's today. The element removes past
+        // dates in the effective zone after the paste, so at worst an entry within a day of expiry
+        // is offered and then trimmed, or hidden a day early. A junk setting must not throw here.
+        const zone = readTimeZoneSettings(config ?? []).timeZone;
+        const today = todayIn(zone && isKnownZone(zone) ? zone : undefined);
 
         return (propertyValue ?? []).some((day) => !day.date || dateKey(day.date) >= today);
     }

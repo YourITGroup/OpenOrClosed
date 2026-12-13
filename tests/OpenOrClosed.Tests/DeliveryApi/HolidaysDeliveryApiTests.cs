@@ -1,10 +1,14 @@
+using System.Text.Json;
 using OpenOrClosed.Core.Models;
 using OpenOrClosed.Core.PropertyEditors;
 using OpenOrClosed.Core.PropertyValueConverters;
 using OpenOrClosed.Core.Serialization;
+using OpenOrClosed.Core.TimeZones;
 using OpenOrClosed.Tests.TestDoubles;
 using Umbraco.Cms.Core.Models.PublishedContent;
 using Umbraco.Cms.Core.PropertyEditors;
+
+using PreValues = OpenOrClosed.Core.Constants.PropertyEditors.PreValues;
 
 namespace OpenOrClosed.Tests.DeliveryApi;
 
@@ -250,5 +254,84 @@ public class HolidaysDeliveryApiTests
         Project(StoredValue, removeExpired: false).Holidays
             .Select(holiday => holiday.Start)
             .Should().BeInAscendingOrder();
+    }
+
+    private static IPublishedPropertyType ZonedPropertyType(string zone) =>
+        PropertyTypeStub.For(
+            HolidaysPropertyEditor.EditorAlias,
+            new Dictionary<string, object> { [PreValues.TimeZone] = zone });
+
+    private static HolidaySchedule DeliveryApiValueFor(IPublishedPropertyType propertyType)
+    {
+        var owner = PublishedElementStub.For();
+
+        return (HolidaySchedule)Converter.ConvertIntermediateToDeliveryApiObject(
+            owner, propertyType, PropertyCacheLevel.None,
+            Converter.ConvertSourceToIntermediate(owner, propertyType, StoredValue, false), false, false)!;
+    }
+
+    [Fact]
+    public void WithZone_ScheduleCarriesIt()
+    {
+        var propertyType = ZonedPropertyType("Australia/Sydney");
+        var owner = PublishedElementStub.For();
+
+        var razor = (HolidaySchedule)Converter.ConvertIntermediateToObject(
+            owner, propertyType, PropertyCacheLevel.None,
+            Converter.ConvertSourceToIntermediate(owner, propertyType, StoredValue, false), false)!;
+
+        razor.TimeZone.Should().Be("Australia/Sydney");
+        DeliveryApiValueFor(propertyType).TimeZone.Should().Be("Australia/Sydney");
+    }
+
+    [Fact]
+    public void WithZone_EmptyValueStillCarriesIt()
+    {
+        HolidaysConverter.Project(null, removeExpired: true, Today, "Australia/Sydney")
+            .TimeZone.Should().Be("Australia/Sydney");
+    }
+
+    [Fact]
+    public void WithZone_RemoveExpired_UsesZonesToday()
+    {
+        const string endsOn13th = """
+            { "defaultHours": [], "holidays": [
+                { "name": "Ends 13th", "start": "2026-12-12", "end": "2026-12-13",
+                  "repeatYearly": false, "hoursMode": "closed", "hours": [] } ] }
+            """;
+        var stored = StoredValueJson.Deserialize<HolidaySchedule>(endsOn13th);
+        var utcNow = new DateTimeOffset(2026, 12, 13, 21, 30, 0, TimeSpan.Zero);
+
+        // 21:30 UTC on the 13th is already the 14th in Sydney, but still the 13th in UTC.
+        var sydneyToday = DateOnly.FromDateTime(HoursDate.TodayIn(HoursTimeZone.Find("Australia/Sydney"), utcNow));
+
+        sydneyToday.Should().Be(new DateOnly(2026, 12, 14));
+        HolidaysConverter.Project(stored, removeExpired: true, sydneyToday, "Australia/Sydney")
+            .Holidays.Should().BeEmpty();
+        HolidaysConverter.Project(stored, removeExpired: true, new DateOnly(2026, 12, 13))
+            .Holidays.Should().HaveCount(1);
+    }
+
+    [Fact]
+    public void WithoutZone_TimeZoneIsNull()
+    {
+        DeliveryApiValueFor(PropertyType).TimeZone.Should().BeNull();
+    }
+
+    [Fact]
+    public void WithoutZone_JsonHasNoTimeZoneKey()
+    {
+        var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+        JsonSerializer.Serialize(DeliveryApiValueFor(PropertyType), options).Should().NotContain("\"timeZone\"");
+    }
+
+    [Fact]
+    public void WithZone_JsonHasTheTimeZoneKey()
+    {
+        var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+        JsonSerializer.Serialize(DeliveryApiValueFor(ZonedPropertyType("Australia/Sydney")), options)
+            .Should().Contain("\"timeZone\":\"Australia/Sydney\"");
     }
 }

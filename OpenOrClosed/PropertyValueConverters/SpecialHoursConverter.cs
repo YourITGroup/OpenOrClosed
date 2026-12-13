@@ -1,13 +1,15 @@
-﻿using Umbraco.Cms.Core.Models.PublishedContent;
+﻿using Microsoft.Extensions.Logging;
+using Umbraco.Cms.Core.Models.PublishedContent;
 using Umbraco.Cms.Core.PropertyEditors;
 using Umbraco.Cms.Core.PropertyEditors.DeliveryApi;
 using OpenOrClosed.Core.Serialization;
+using OpenOrClosed.Core.TimeZones;
 using OpenOrClosed.Core.ViewModels;
 using OpenOrClosed.Core.PropertyEditors;
 
 namespace OpenOrClosed.Core.PropertyValueConverters;
 
-public class SpecialHoursConverter : PropertyValueConverterBase, IDeliveryApiPropertyValueConverter
+public class SpecialHoursConverter(ILogger<SpecialHoursConverter>? logger = null) : PropertyValueConverterBase, IDeliveryApiPropertyValueConverter
 {
     public override bool IsConverter(IPublishedPropertyType propertyType)
         => SpecialHoursPropertyEditor.EditorAlias == propertyType.EditorAlias;
@@ -36,7 +38,7 @@ public class SpecialHoursConverter : PropertyValueConverterBase, IDeliveryApiPro
     }
 
     public override object? ConvertIntermediateToObject(IPublishedElement owner, IPublishedPropertyType propertyType, PropertyCacheLevel referenceCacheLevel, object? inter, bool preview)
-        => AnchorToDates(inter as IEnumerable<SpecialDaysViewModel>, RemoveOldDates(propertyType), DateTime.Now.Date);
+        => Anchor(owner, propertyType, inter);
 
     public PropertyCacheLevel GetDeliveryApiPropertyCacheLevel(IPublishedPropertyType propertyType)
         => GetPropertyCacheLevel(propertyType);
@@ -45,7 +47,13 @@ public class SpecialHoursConverter : PropertyValueConverterBase, IDeliveryApiPro
         => GetPropertyValueType(propertyType);
 
     public object? ConvertIntermediateToDeliveryApiObject(IPublishedElement owner, IPublishedPropertyType propertyType, PropertyCacheLevel referenceCacheLevel, object? inter, bool preview, bool expanding)
-        => AnchorToDates(inter as IEnumerable<SpecialDaysViewModel>, RemoveOldDates(propertyType), DateTime.Now.Date);
+        => Anchor(owner, propertyType, inter);
+
+    private IEnumerable<SpecialDaysViewModel> Anchor(IPublishedElement owner, IPublishedPropertyType propertyType, object? inter)
+    {
+        var zone = HoursTimeZone.Resolve(owner, propertyType, logger);
+        return AnchorToDates(inter as IEnumerable<SpecialDaysViewModel>, RemoveOldDates(propertyType), HoursDate.TodayIn(zone, DateTimeOffset.UtcNow), zone);
+    }
 
     // TODO: There has to be a better way to get the configuration object...
     private static bool RemoveOldDates(IPublishedPropertyType propertyType)
@@ -67,39 +75,41 @@ public class SpecialHoursConverter : PropertyValueConverterBase, IDeliveryApiPro
     }
 
     /// <summary>
-    /// Moves each set of hours onto the date of the day it belongs to, optionally dropping dates
-    /// that have already passed.
+    /// Moves each set of hours onto the date of the day it belongs to, dropping entries that have
+    /// no date and, optionally, dates that have already passed, and returns them in ascending date order.
     /// </summary>
     /// <remarks>
     /// Always returns fresh instances - the intermediate value is shared and cached, so it must
     /// never be mutated here.
     /// </remarks>
-    internal static IEnumerable<SpecialDaysViewModel> AnchorToDates(IEnumerable<SpecialDaysViewModel>? days, bool removeOldDates, DateTime today)
+    internal static IEnumerable<SpecialDaysViewModel> AnchorToDates(IEnumerable<SpecialDaysViewModel>? days, bool removeOldDates, DateTime today, ResolvedTimeZone? zone = null)
     {
         if (days is null)
         {
             return [];
         }
 
+        // An entry with no date (never picked, or cleared) cannot be placed on a calendar. Its date
+        // reads as default(DateTime), which would otherwise surface as 1 January of year 1.
+        days = days.Where(day => day.Date != default);
+
         if (removeOldDates)
         {
             days = days.Where(day => day.Date.Date >= today);
         }
 
-        return [.. days.Select(day => new SpecialDaysViewModel
+        // Stored in the order the editor added them, so order them here - OrderBy is stable, which
+        // keeps same-day entries in their stored order, and it covers content saved before the
+        // editor sorted its own list.
+        return [.. days.OrderBy(day => day.Date.Date).Select(day => new SpecialDaysViewModel
         {
             Date = day.Date,
+            TimeZone = zone?.Id,
             IsOpen = day.IsOpen,
             OpenComment = day.OpenComment,
             ClosedComment = day.ClosedComment,
             HasHours = day.HoursOfBusiness.Count > 0,
-            HoursOfBusiness = [.. day.HoursOfBusiness.Select(hours => new HoursViewModel
-            {
-                OpensAt = HoursDate.OnDate(day.Date.Date, hours.OpensAt),
-                ClosesAt = HoursDate.OnDate(day.Date.Date, hours.ClosesAt),
-                Comment = hours.Comment,
-                ByAppointmentOnly = hours.ByAppointmentOnly,
-            })],
+            HoursOfBusiness = [.. day.HoursOfBusiness.Select(hours => HoursDate.Place(day.Date.Date, hours, zone))],
         })];
     }
 }

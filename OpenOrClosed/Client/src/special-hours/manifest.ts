@@ -13,7 +13,7 @@ export const manifests: Array<UmbExtensionManifest> = [{
                 {
                     alias: 'excludeTimes',
                     label: 'Exclude Times?',
-                    description: 'Turns off teh ability to select times.',
+                    description: 'Turns off the ability to select times.',
                     propertyEditorUiAlias: 'Umb.PropertyEditorUi.Toggle',
                 },
                 {
@@ -86,6 +86,18 @@ export const manifests: Array<UmbExtensionManifest> = [{
                     alias: 'labelClosed',
                     label: 'Closed Label',
                     description: 'Override the label for the Closed status',
+                    propertyEditorUiAlias: 'Umb.PropertyEditorUi.TextBox',
+                },
+                {
+                    alias: 'timeZone',
+                    label: '#openOrClosed_settingTimeZone',
+                    description: '{#openOrClosed_settingTimeZoneDescription}',
+                    propertyEditorUiAlias: 'OpenOrClosed.PropertyEditorUi.TimeZone',
+                },
+                {
+                    alias: 'timeZoneProperty',
+                    label: '#openOrClosed_settingTimeZoneProperty',
+                    description: '{#openOrClosed_settingTimeZonePropertyDescription}',
                     propertyEditorUiAlias: 'Umb.PropertyEditorUi.TextBox',
                 },
             ],

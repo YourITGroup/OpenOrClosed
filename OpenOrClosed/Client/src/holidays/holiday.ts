@@ -1,3 +1,4 @@
+import { todayIn } from '../shared/time-zone.js';
 import { sanitizeRanges, type HoursRange } from '../timeline/time-range.js';
 
 export type HolidayHoursMode = 'default' | 'closed' | 'custom';
@@ -34,11 +35,9 @@ export type HolidayError =
     | 'endBeforeStart'
     | 'customNeedsHours';
 
-/** Today as ISO `YYYY-MM-DD` in the browser's own timezone, not UTC. */
-export function todayIso(): string {
-    const now = new Date();
-    const pad = (value: number) => String(value).padStart(2, '0');
-    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+/** Today as ISO `YYYY-MM-DD` in `zone`, or the browser's own timezone (not UTC) when none is given. */
+export function todayIso(zone?: string, now?: Date): string {
+    return todayIn(zone, now);
 }
 
 /**

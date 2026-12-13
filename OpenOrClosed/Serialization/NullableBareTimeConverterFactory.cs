@@ -15,8 +15,21 @@ internal sealed class NullableBareTimeConverterFactory : JsonConverterFactory
     {
         private readonly BareTimeDateTimeJsonConverter _inner = new();
 
+        /// <remarks>
+        /// An empty string means no time: the editor stores "" when a time input is cleared. The
+        /// non-nullable converter has to read it as default(DateTime), which anchored to a date
+        /// turns into midnight - so it must not get that far.
+        /// </remarks>
         public override DateTime? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-            => reader.TokenType == JsonTokenType.Null ? null : _inner.Read(ref reader, typeof(DateTime), options);
+        {
+            if (reader.TokenType == JsonTokenType.Null ||
+                (reader.TokenType == JsonTokenType.String && string.IsNullOrWhiteSpace(reader.GetString())))
+            {
+                return null;
+            }
+
+            return _inner.Read(ref reader, typeof(DateTime), options);
+        }
 
         public override void Write(Utf8JsonWriter writer, DateTime? value, JsonSerializerOptions options)
         {

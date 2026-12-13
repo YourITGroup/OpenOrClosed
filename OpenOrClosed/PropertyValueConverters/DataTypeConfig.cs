@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Umbraco.Cms.Core.Models.PublishedContent;
 
 namespace OpenOrClosed.Core.PropertyValueConverters;
@@ -27,5 +28,28 @@ internal static class DataTypeConfig
             string s => s is "1" or "true" or "True",
             _ => value is not null && Convert.ToString(value) is "1" or "true" or "True",
         };
+    }
+
+    /// <summary>
+    /// Reads a text setting, trimmed, returning null when it is absent or blank.
+    /// </summary>
+    /// <remarks>Accepts a string or an unconverted System.Text.Json string value.</remarks>
+    internal static string? Text(IPublishedPropertyType propertyType, string alias)
+    {
+        var config = propertyType.DataType.ConfigurationAs<Dictionary<string, object>>();
+
+        if (config?.TryGetValue(alias, out var value) != true)
+        {
+            return null;
+        }
+
+        var text = value switch
+        {
+            string s => s,
+            JsonElement { ValueKind: JsonValueKind.String } element => element.GetString(),
+            _ => null,
+        };
+
+        return string.IsNullOrWhiteSpace(text) ? null : text.Trim();
     }
 }

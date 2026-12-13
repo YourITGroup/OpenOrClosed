@@ -1,6 +1,7 @@
 using System.Text.Json;
 using OpenOrClosed.Core.PropertyEditors;
 using OpenOrClosed.Core.PropertyValueConverters;
+using OpenOrClosed.Core.TimeZones;
 using OpenOrClosed.Core.ViewModels;
 using OpenOrClosed.Tests.TestDoubles;
 using Umbraco.Cms.Core.Models.PublishedContent;
@@ -192,5 +193,162 @@ public class SpecialHoursDeliveryApiTests
 
         SpecialHoursConverter.AnchorToDates(intermediate, removeOldDates: true, today: new DateTime(2026, 8, 20))
             .Should().BeEmpty();
+    }
+
+    [Fact]
+    public void DeliveryApi_ReturnsEntriesInDateOrderRegardlessOfStoredOrder()
+    {
+        const string unsorted = """
+            [
+              {"date":"2099-12-25","isOpen":false,"hoursOfBusiness":[]},
+              {"date":"2100-01-01","isOpen":false,"hoursOfBusiness":[]},
+              {"date":"2099-12-26","isOpen":false,"hoursOfBusiness":[]}
+            ]
+            """;
+
+        DeliveryApiValue(unsorted).Select(d => d.Date.ToString("yyyy-MM-dd"))
+            .Should().Equal("2099-12-25", "2099-12-26", "2100-01-01");
+    }
+
+    [Fact]
+    public void AnchorToDates_KeepsSameDayEntriesInStoredOrder()
+    {
+        var days = new List<SpecialDaysViewModel>
+        {
+            new() { Date = new DateTime(2099, 12, 25), ClosedComment = "first" },
+            new() { Date = new DateTime(2099, 12, 24), ClosedComment = "earlier" },
+            new() { Date = new DateTime(2099, 12, 25), ClosedComment = "second" },
+        };
+
+        SpecialHoursConverter.AnchorToDates(days, removeOldDates: false, today: new DateTime(2026, 1, 1))
+            .Select(d => d.ClosedComment).Should().Equal("earlier", "first", "second");
+    }
+
+    [Fact]
+    public void DeliveryApi_ReportsAClearedCloseTimeAsNoCloseTime()
+    {
+        // With "Closed Hours Optional" on, an editor can clear the close time and save.
+        const string stored = """
+            [{"date":"2099-12-25","isOpen":true,
+              "hoursOfBusiness":[{"opensAt":"09:00:00","closesAt":"","comment":""}]}]
+            """;
+
+        var hours = DeliveryApiValue(stored).Single().HoursOfBusiness.Single();
+
+        hours.OpensAt.Should().Be(new DateTime(2099, 12, 25, 9, 0, 0));
+        hours.ClosesAt.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("null")]   // a new entry the editor never picked a date for
+    [InlineData("\"\"")]   // a date that was cleared
+    public void DeliveryApi_LeavesOutAnEntryWithNoDateAndKeepsTheRest(string date)
+    {
+        var stored = $$"""
+            [
+              {"date":"2099-12-25","isOpen":false,"closedComment":"Christmas","hoursOfBusiness":[]},
+              {"date":{{date}},"isOpen":false,"closedComment":"No date","hoursOfBusiness":[]},
+              {"date":"2099-12-26","isOpen":false,"closedComment":"Boxing Day","hoursOfBusiness":[]}
+            ]
+            """;
+
+        // removeOldDates off: with it on, a dateless entry read as 0001-01-01 was dropped as "past"
+        // by accident, which hid the problem.
+        DeliveryApiValue(stored, removeOldDates: false).Select(d => d.ClosedComment)
+            .Should().Equal("Christmas", "Boxing Day");
+    }
+
+    [Fact]
+    public void AnchorToDates_LeavesOutAnEntryWithNoDate()
+    {
+        var days = new List<SpecialDaysViewModel>
+        {
+            new() { Date = default, ClosedComment = "No date" },
+            new() { Date = new DateTime(2099, 12, 25), ClosedComment = "Christmas" },
+        };
+
+        SpecialHoursConverter.AnchorToDates(days, removeOldDates: false, today: new DateTime(2026, 1, 1))
+            .Select(d => d.ClosedComment).Should().Equal("Christmas");
+    }
+
+    private static readonly ResolvedTimeZone Sydney = HoursTimeZone.Find("Australia/Sydney")!;
+
+    [Fact]
+    public void WithoutZone_OutputIsUnchanged()
+    {
+        var christmas = DeliveryApiValue(StoredValue, removeOldDates: false)[1];
+        var json = JsonSerializer.Serialize(christmas, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+
+        using var document = JsonDocument.Parse(json);
+        document.RootElement.GetProperty("hoursOfBusiness")[0].GetProperty("opensAt").GetString().Should().Be("2099-12-25T08:30:00");
+        json.Should().NotContain("timeZone").And.NotContain("opensAtOffset").And.NotContain("closesAtOffset");
+    }
+
+    [Fact]
+    public void WithZone_OffsetsFollowEachDatesDaylightSaving()
+    {
+        const string stored = """
+            [
+              {"date":"2026-07-14","isOpen":true,"hoursOfBusiness":[{"opensAt":"09:00:00","closesAt":"17:00:00"}]},
+              {"date":"2026-12-14","isOpen":true,"hoursOfBusiness":[{"opensAt":"09:00:00","closesAt":"17:00:00"}]}
+            ]
+            """;
+        var intermediate = (List<SpecialDaysViewModel>)Intermediate(stored, PropertyType())!;
+
+        var days = SpecialHoursConverter.AnchorToDates(intermediate, removeOldDates: false, today: new DateTime(2026, 1, 1), zone: Sydney).ToList();
+
+        days.Should().OnlyContain(day => day.TimeZone == "Australia/Sydney");
+        days[0].HoursOfBusiness[0].OpensAtOffset.Should().Be(new DateTimeOffset(2026, 7, 14, 9, 0, 0, TimeSpan.FromHours(10)));
+        days[0].HoursOfBusiness[0].OpensAt.Should().Be(new DateTime(2026, 7, 14, 9, 0, 0));
+        days[1].HoursOfBusiness[0].OpensAtOffset.Should().Be(new DateTimeOffset(2026, 12, 14, 9, 0, 0, TimeSpan.FromHours(11)));
+        days[1].HoursOfBusiness[0].ClosesAtOffset.Should().Be(new DateTimeOffset(2026, 12, 14, 17, 0, 0, TimeSpan.FromHours(11)));
+    }
+
+    [Fact]
+    public void WithZone_RemoveOldDates_UsesZonesToday()
+    {
+        const string stored = """[{"date":"2026-12-13","isOpen":false,"hoursOfBusiness":[]}]""";
+        var intermediate = (List<SpecialDaysViewModel>)Intermediate(stored, PropertyType())!;
+
+        // 21:30 UTC on 13 Dec is already 14 Dec in Sydney, so 13 Dec has passed there.
+        var sydneyToday = HoursDate.TodayIn(Sydney, new DateTimeOffset(2026, 12, 13, 21, 30, 0, TimeSpan.Zero));
+        sydneyToday.Should().Be(new DateTime(2026, 12, 14));
+
+        SpecialHoursConverter.AnchorToDates(intermediate, removeOldDates: true, today: sydneyToday, zone: Sydney).Should().BeEmpty();
+        SpecialHoursConverter.AnchorToDates(intermediate, removeOldDates: true, today: new DateTime(2026, 12, 13), zone: null).Should().ContainSingle();
+    }
+
+    [Fact]
+    public void Converter_ReadsZoneFromOwnerProperty()
+    {
+        var propertyType = PropertyTypeStub.For(
+            SpecialHoursPropertyEditor.EditorAlias,
+            new Dictionary<string, object> { [Core.Constants.PropertyEditors.PreValues.TimeZoneProperty] = "timeZone" });
+        var owner = PublishedElementStub.For(("timeZone", "Australia/Sydney", false));
+
+        var intermediate = Converter.ConvertSourceToIntermediate(owner, propertyType, StoredValue, false);
+        var days = ((IEnumerable<SpecialDaysViewModel>)Converter.ConvertIntermediateToDeliveryApiObject(
+            owner, propertyType, PropertyCacheLevel.Element, intermediate, false, false)!).ToList();
+
+        days.Should().NotBeEmpty().And.OnlyContain(day => day.TimeZone == "Australia/Sydney");
+    }
+
+    [Fact]
+    public void StoredTimeZoneAndOffsetKeys_AreOverwrittenByTheResolvedZone()
+    {
+        const string stored = """
+            [{"date":"2026-12-14","isOpen":true,"timeZone":"Europe/London",
+              "hoursOfBusiness":[{"opensAt":"09:00:00","opensAtOffset":"2026-01-01T09:00:00+00:00"}]}]
+            """;
+        var intermediate = (List<SpecialDaysViewModel>)Intermediate(stored, PropertyType())!;
+        var today = new DateTime(2026, 1, 1);
+
+        var withZone = SpecialHoursConverter.AnchorToDates(intermediate, false, today, Sydney).Single();
+        withZone.TimeZone.Should().Be("Australia/Sydney");
+        withZone.HoursOfBusiness[0].OpensAtOffset.Should().Be(new DateTimeOffset(2026, 12, 14, 9, 0, 0, TimeSpan.FromHours(11)));
+
+        var withoutZone = SpecialHoursConverter.AnchorToDates(intermediate, false, today).Single();
+        withoutZone.TimeZone.Should().BeNull();
+        withoutZone.HoursOfBusiness[0].OpensAtOffset.Should().BeNull();
     }
 }

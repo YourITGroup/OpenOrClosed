@@ -11,6 +11,8 @@ export default {
         weeklyHoursLabel: 'Weekly Hours',
         holidaysLabel: 'Holidays',
         presetHoursLabel: 'Preset Hours',
+        timeZoneLabel: 'Time Zone',
+        timeZoneNotAllowed: 'not allowed',
 
         // Data type settings
         settingTimeFormat: 'Time Format',
@@ -29,6 +31,9 @@ export default {
         settingPresetHours: 'Preset Hours',
         settingPresetHoursDescription:
             'Blocks of hours you can add to a day in one click. On Holidays this is a pattern held in the data type — not the Default holiday hours this node falls back to. Leave it empty to add hours one block at a time.',
+
+        settingTimeZones: 'Time zones',
+        settingTimeZonesDescription: 'The time zones an editor can choose from. Leave on all to offer every zone.',
 
         // Holidays editor
         defaultHolidayHours: 'Default holiday hours',

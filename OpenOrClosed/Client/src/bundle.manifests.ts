@@ -7,6 +7,7 @@ import { manifests as specialHours } from './special-hours/manifest'
 import { manifests as rangeModal } from './timeline/manifest'
 import { manifests as standardHours } from './standard-hours/manifest'
 import { manifests as timeInput } from './time-input/manifest'
+import { manifests as timeZone } from './time-zone/manifest'
 import { manifests as weeklyHours } from './weekly-hours/manifest'
 
 // Job of the bundle is to collate all the manifests from different parts of the extension and load other manifests
@@ -14,6 +15,7 @@ import { manifests as weeklyHours } from './weekly-hours/manifest'
 export const manifests: Array<UmbExtensionManifest> = [
   // First, so the dictionary is registered before anything resolves against it.
   ...localization,
+  ...timeZone,
   ...standardHours,
   ...specialHours,
   ...weeklyHours,

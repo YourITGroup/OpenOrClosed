@@ -17,4 +17,5 @@
   <!-- <Project Path="OpenOrClosed.Core/OpenOrClosed.Core.csproj" /> -->
   <Project Path="OpenOrClosed.TestSite/OpenOrClosed.TestSite.csproj" />
   <Project Path="tests/OpenOrClosed.Tests/OpenOrClosed.Tests.csproj" />
+  <Project Path="tests/OpenOrClosed.Tests.V17/OpenOrClosed.Tests.V17.csproj" />
 </Solution>

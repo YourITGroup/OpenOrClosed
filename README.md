@@ -191,7 +191,160 @@ A few behaviours worth knowing:
   *Expired*, so a mistyped date can be found and corrected. Use the **Remove expired** button to
   delete them for real.
 
+## Time zones
+
+Hours are stored as wall-clock times: 09:00 means 09:00 wherever the location is. Out of the box
+nothing says *where* that is, so a site hosted in one zone can't tell a visitor in another when a
+shop in a third zone opens, and "today" is taken from the server's clock. Configure a time zone and
+the package labels the hours with it, works out "today" in it, and gives you the instants.
+
+**Off by default.** A data type with no zone configured behaves exactly as before.
+
+### Two ways to set the zone
+
+Every hours data type (Standard, Special, Weekly Hours and Holidays) has two settings:
+
+| Setting | What it does |
+| -- | -- |
+| **Time zone** (`timeZone`) | A fixed zone: every property on this data type is in it. |
+| **Time zone property** (`timeZoneProperty`) | The alias of a property on the same page (or block) whose value is the zone, so each location page carries its own. |
+
+The zone is resolved in this order:
+
+1. The property named by **Time zone property**, if it holds a zone id the server recognises.
+2. Otherwise the data type's **Time zone**.
+3. Otherwise no zone, and nothing changes.
+
+Set both and you get a per-page zone with a site-wide default for pages that haven't chosen one.
+
+An unrecognised id is ignored (and logged once) rather than throwing. Ids are IANA ids such as
+`Australia/Sydney`.
+
+### The Time Zone property editor
+
+The package ships a **Time Zone** property editor (`OpenOrClosed.TimeZone`, UI
+`OpenOrClosed.PropertyEditorUi.TimeZone`) to use for the zone property. It is a searchable list of
+zones showing each one's current offset, and it stores a plain string such as `"Australia/Sydney"`,
+so it reads as a `string` in Razor and in the Delivery API. Its **Time zones** setting limits what
+editors can choose from: all zones, the browser's own, or a custom list. Any property that converts
+to an IANA id string (a Textstring, a Dropdown) works as well.
+
+Above each hours editor with a zone configured, a line shows what applies, for example
+*Times are in Sydney time (UTC+11:00) · from "Time zone"*, and follows the zone property as it is
+changed, before saving.
+
+### Rules for the zone property
+
+* **It must be on the same element as the hours.** Property groups and tabs don't matter: every
+  property on a page is reachable, whichever group or tab it is in. A **block** is the boundary,
+  because a block's properties belong to the block's own element type. Hours and zone property in
+  the same block works, and each block can have its own zone. Hours in a block with the zone picker
+  on the page does **not**: the block can't see the page. The data type's **Time zone** still
+  applies there as the fallback, and the editor says so.
+* **It must not vary by culture.** A location's zone doesn't depend on the reader's language, so the
+  property is read invariant. A zone property that varies by culture counts as empty, the data
+  type's zone is used, and the editor shows a warning.
+
+### What changes in the output
+
+All additions are `null`, and left out of the Delivery API JSON, when no zone applies. Existing
+members keep their types and names.
+
+| Editor | New members | With a zone |
+| -- | -- | -- |
+| **Standard Business Hours** | `timeZone` on each day; `opensAtOffset` / `closesAtOffset` on each set of hours | "Today" and the week are the zone's. `opensAt` / `closesAt` are wall-clock times with **no offset**; the instant is in the `…Offset` members. |
+| **Special Business Hours** | The same | "Today" is the zone's, so **Remove Old Dates** follows the location. `opensAt` / `closesAt` have no offset; the instant is in the `…Offset` members. |
+| **Weekly Hours** | `timeZone` on each day | No dates, so no offsets (an offset depends on the date). The zone is used by the extension methods below. |
+| **Holidays** | `timeZone` on the schedule | **Remove Expired Holidays** uses the zone's today. No offsets: holidays span whole days. |
+
+In Razor the new members are `TimeZone`, `OpensAtOffset` and `ClosesAtOffset` (`string?` and
+`DateTimeOffset?`). In JSON they are `timeZone`, `opensAtOffset` and `closesAtOffset`.
+
+**Turning a zone on changes the format of Standard Hours' `opensAt` and `closesAt`.** Without a
+zone, Standard Hours carries the *server's* offset (`"2026-12-14T09:00:00+00:00"` on a UTC server),
+which labels a Sydney 09:00 as 09:00 UTC. With a zone it is the location's wall-clock time, as
+Special Hours has always been, and the right instant is in `opensAtOffset`. If you currently
+correct Standard Hours' times with a fixed offset in your own code, remove that correction when you
+configure a zone. Without a zone, nothing changes, server offset included.
+
+Each offset is worked out for that row's own date, so daylight saving is right day by day.
+
+### Daylight saving
+
+The stored times never change: a shop that opens at 09:00 opens at 09:00 all year. A wall-clock time
+that doesn't exist (02:30 on the night the clocks go forward) moves forward by the length of the
+gap. A time that happens twice (the night they go back) takes the earlier, daylight-time, offset.
+
+### Is it open right now?
+
+`OpeningHoursExtensions` has overloads that take an instant and read it in the zone, so the server's
+own zone no longer matters:
+
+```csharp
+@using OpenOrClosed.Core.Extensions
+@using OpenOrClosed.Core.Models
+
+@{
+    var weekly = Model.Value<IEnumerable<WeeklyHoursDay>>("weeklyHours") ?? [];
+    var holidays = Model.Value<HolidaySchedule>("holidays");
+
+    var openNow = weekly.IsOpenAt(DateTimeOffset.UtcNow, holidays);
+    var today = weekly.OpeningHoursToday(holidays);   // "today" in the zone
+}
+
+<p>We are @(openNow ? "open" : "closed") right now (@(today.TimeZone ?? "server time")).</p>
+
+@foreach (var range in today.Ranges)
+{
+    // StartOf / EndOf are instants on that date; null without a zone. An End of 24:00 is
+    // midnight at the start of the next day.
+    <p>@today.StartOf(range)?.ToString("HH:mm zzz") - @today.EndOf(range)?.ToString("HH:mm zzz")</p>
+}
+```
+
+* The zone is the weekly property's; the holidays' zone is used only if the weekly one has none. On a
+  page where both read the same zone property they always agree.
+* With no zone, the `DateTimeOffset` overloads fall back to the server's local time, as the
+  `DateTime` versions do. `OpeningHoursOn(DateOnly)` and `IsOpenAt(DateTime)` are unchanged and take
+  the location's local date and time.
+
+### Delivery API
+
+A response carries the zone and the instants, so a client needs no hardcoded offset:
+
+```json
+{
+  "timeZone": "Australia/Sydney",
+  "opensAt": "2026-12-14T09:00:00",
+  "closesAt": "2026-12-14T17:00:00",
+  "opensAtOffset": "2026-12-14T09:00:00+11:00",
+  "closesAtOffset": "2026-12-14T17:00:00+11:00"
+}
+```
+
+Open now, in JavaScript:
+
+```js
+const now = Date.now();
+const open = hours.some(h =>
+    now >= Date.parse(h.opensAtOffset) && now < Date.parse(h.closesAtOffset));
+```
+
+`opensAtOffset` parses to the same instant in every visitor's browser; `opensAt` is the time on the
+location's clock, for display.
+
 ## Change Log
+
+### Version 17.5.0
+
+* Added **time zones** to all four hours editors ([#93](https://github.com/umbraco-community/OpenOrClosed/issues/93)).
+  Set a fixed zone on the data type, or point it at a property holding the zone; a new **Time Zone**
+  property editor is included. "Today" (week anchoring, Remove Old Dates, Remove Expired Holidays)
+  follows the zone, the models and Delivery API gain `timeZone`, `opensAtOffset` and
+  `closesAtOffset`, and `OpeningHoursExtensions` gains `IsOpenAt(DateTimeOffset)`,
+  `OpeningHoursToday` and `StartOf` / `EndOf`. See [Time zones](#time-zones). Off unless configured.
+  **Turning a zone on changes Standard Hours' `opensAt` / `closesAt`: they lose the server's offset
+  and become the location's wall-clock time, with the instant in `opensAtOffset` / `closesAtOffset`.**
 
 ### Version 17.4.1
 

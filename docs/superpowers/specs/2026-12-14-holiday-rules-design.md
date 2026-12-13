@@ -1,6 +1,7 @@
 # Rule-based holidays and a holiday registry — design
 
-> **Approved 14 December 2026.** Issue:
+> **Approved 14 December 2026; amended the same day after the UI review** (holidays from another
+> country's list; region pickers for Default region). Issue:
 > [#91](https://github.com/umbraco-community/OpenOrClosed/issues/91).
 >
 > The maintainer has decided:
@@ -15,6 +16,8 @@
 > - The site can **choose** to take dates from the registry ready-made, or to work them out
 >   locally from the rules.
 > - Editors can widen a holiday by days before and after it (for example, a Christmas closure).
+> - Editors can add a single holiday from **any** country's list, not only their own region's: for
+>   example Chinese New Year on a Victorian café's page.
 >
 > Everything else here is a proposal. The calls the author made are marked **(call)** and listed
 > under *Decisions* at the end.
@@ -53,7 +56,7 @@ every year: Easter follows the moon, and Chinese New Year follows the Chinese lu
 [date-holidays](https://github.com/commenthol/date-holidays) (JavaScript) is close to the registry
 described above. It has:
 
-- 206 countries, broken down into states and regions with ISO 3166-2 codes (`AU` → `VIC`);
+- over 200 countries, broken down into states and regions with ISO 3166-2 codes (`AU` → `VIC`);
 - a rule language, set out in its
   [specification](https://raw.githubusercontent.com/commenthol/date-holidays/master/docs/specification.md),
   covering:
@@ -61,14 +64,18 @@ described above. It has:
   - Easter and Orthodox Easter offsets (`easter -2`);
   - nth weekdays (`4th thursday in November`);
   - weekday shifts and substitute days (`substitutes 03-02 if sunday then next monday`);
-  - the Chinese (`chinese 01-0-01`), Hijri, Hebrew, Persian and Bengali calendars;
+  - the Chinese (`chinese 01-0-01`), Korean, Vietnamese, Hijri, Hebrew, Persian (Jalaali), Julian,
+    Bengali Revised and Tibetan calendars;
   - equinoxes and solstices;
   - year conditions (`in even years`, `every 4 years since 2000`), plus `active` ranges and
     `disable` lists.
 
-Its code is ISC-licensed. Its **data is CC BY-SA 3.0**, much of it from Wikipedia. Anything built
-from that data must credit it and use the same licence. Its rule engine is JavaScript only. The
-Korean and Vietnamese calendars aren't in its rule language.
+Its code is ISC-licensed. Its **data is CC BY-SA 4.0** (its `LICENSE` and `holidays.json` say 4.0
+from release 4.0.1; older releases said 3.0), much of it from Wikipedia. Anything built from that
+data must credit it and use the same licence. Its rule engine is JavaScript only. The package
+already ships the data as one compiled `data/holidays.json`, so the import reads JSON, not YAML.
+The Hijri and Hebrew calendars are lookup tables, not formulas: Hijri covers 1969 to 2077 and
+Hebrew 1968 to 2100.
 
 ## Goals
 
@@ -79,8 +86,10 @@ Korean and Vietnamese calendars aren't in its rule language.
 3. Editors can still add **their own holidays**:
    - fixed dates, as today;
    - or a **rule**: a date each year, days around Easter, the nth or last weekday of a month (in one
-     month or in every month), or every N weeks from a start date.
-   - Either kind can be **widened** by days before and after.
+     month or in every month), or every N weeks from a start date;
+   - or **one holiday from any region's list**, such as Chinese New Year from China's, whatever
+     region the value itself has.
+   - Any kind can be **widened** by days before and after.
 4. The holiday definitions live in a **separate open-source registry repository**. Adding a holiday,
    a region or a correction there reaches sites without a release of OpenOrClosed.
 5. The date engine is a **separate NuGet package** with no Umbraco dependency, released on its own
@@ -93,7 +102,6 @@ Korean and Vietnamese calendars aren't in its rule language.
 ## Non-goals
 
 - Editing the registry from the backoffice. Contributions go through GitHub.
-- The Korean and Vietnamese lunisolar calendars at launch. They can be added to the engine later.
 - Rule-based dates in the Special Business Hours, Standard Hours or Weekly Hours editors.
 - Holidays that no rule can predict, such as AFL Grand Final Day or a one-off day of mourning. The
   registry can list them as dated entries once announced, but nothing calculates them in advance.
@@ -117,10 +125,10 @@ There are three deliverables, each in its own place and on its own release sched
 
 ```
 ┌──────────────────────── YourITGroup/HolidayRules (new, open source) ─────────────────────────────┐
-│  rules/<CC>.json  ── rule files, one per country, regions inside  (CC BY-SA 3.0)                 │
+│  rules/<CC>.json  ── rule files, one per country, regions inside  (CC BY-SA 4.0)                 │
 │  src/HolidayRules/ ── the C# engine (NuGet, MIT)                                                  │
 │  CI: validate every rule file with the engine; check against date-holidays; publish site/        │
-│  site/ (GitHub Pages): index.json, rules/<CC>.json, dates/<CC>[-<REGION>].json                    │
+│  site/ (GitHub Pages): index.json, rules/<CC>.json, dates/<CC>[/<STATE>[/<REGION>]].json          │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
                      │ NuGet: the engine                        │ HTTPS: published files
                      ▼                                          ▼
@@ -145,7 +153,7 @@ Published files are served from GitHub Pages at `https://youritgroup.github.io/H
 **Packages and licences (call).** The repository publishes two NuGet packages:
 
 - **`HolidayRules`:** the engine, under MIT.
-- **`HolidayRules.Data`:** the rule files, under CC BY-SA 3.0, with the date-holidays attribution.
+- **`HolidayRules.Data`:** the rule files, under CC BY-SA 4.0, with the date-holidays attribution.
 
 OpenOrClosed depends on both and stays purely MIT. Its bundled offline copy of the rules comes from
 `HolidayRules.Data`, so that copy can also update without an OpenOrClosed release. Both package IDs
@@ -155,7 +163,7 @@ were free on nuget.org on 14 December 2026.
 
 ### Rule language
 
-**The rule language is date-holidays' specification (call)**, so its 206 countries can be imported
+**The rule language is date-holidays' specification (call)**, so its 200-plus countries can be imported
 rather than rewritten. It has two extensions for editors' own holidays, which date-holidays has no
 syntax for:
 
@@ -174,8 +182,8 @@ the builder checks its licence and records it in the repository's `NOTICE`.
 
 | Engine release | Calendars and rule kinds |
 |---|---|
-| First (1.0) | Gregorian dates, nth weekdays and weekday shifts, substitute days, year conditions, Easter and Orthodox Easter, Chinese lunisolar and solar terms, Hijri, Hebrew, Persian, and the two editor extensions |
-| Later (1.x) | Bengali Revised, equinoxes and solstices |
+| First (1.0) | Gregorian dates, nth weekdays and weekday shifts, substitute days, year conditions, Easter and Orthodox Easter, Julian, Chinese, Korean and Vietnamese lunisolar dates and solar terms, Hijri, Hebrew, Persian, and the two editor extensions |
+| Later (1.x) | Bengali Revised, Tibetan, equinoxes and solstices |
 
 Until a later release adds a calendar, a holiday whose rule needs it is skipped, as an unsupported
 rule. The conformance suite lists those holidays as "unsupported in this engine version", not as
@@ -184,8 +192,10 @@ support yet.
 
 ### Rule file format
 
-There is one JSON file per country. It has the same structure as date-holidays' data, converted
-from YAML to JSON:
+There is one JSON file per country. It has the same structure as a country in date-holidays'
+`holidays.json`, made self-contained by the import **(call)**: shared names (`_name`) are written
+out in full, and a country that borrows another's days (`_days`, such as `AS` from `US`) gets a
+copy of them. It has:
 
 - the country's names;
 - `days`: a map from rule string to holiday;
@@ -253,12 +263,16 @@ Dates are calendar dates (`DateOnly`). Time zones stay OpenOrClosed's concern.
   given year. Outside that range it returns no date for the holiday. It must not throw.
 - **Moon-sighting holidays:** a calculated Islamic holiday can be a day out in practice. The
   registry corrects a particular year with a dated entry plus `disable`, as date-holidays does.
+- **Substitute days get their own id (call):** a rule such as
+  `12-26 and if saturday then next monday` gives Boxing Day and, some years, a substitute Monday.
+  The substitute occurrence's id is the holiday's id plus `-substitute` (`boxing-day-substitute`),
+  so an editor can switch the substitute off on its own, as the UI design shows.
 
 ## Part 2 — the registry repository
 
 - **Content:**
   - `rules/*.json`, imported from date-holidays with attribution;
-  - a `NOTICE`/`README` stating CC BY-SA 3.0 for the data;
+  - a `NOTICE`/`README` stating CC BY-SA 4.0 for the data;
   - a contribution guide;
   - a JSON Schema for rule files.
 - **CI on every pull request:**
@@ -270,7 +284,9 @@ Dates are calendar dates (`DateOnly`). Time zones stay OpenOrClosed's concern.
     - `index.json`: registry version, `schemaVersion`, and each country with its regions and
       names;
     - the rule files;
-    - one **dates** file per country and per region, with resolved holidays (`id`, `name`,
+    - one **dates** file per country and per region, at `dates/AU.json`, `dates/AU/VIC.json`,
+      `dates/DE/BY/A.json` **(call: folders, because codes can contain hyphens)**, with resolved
+      holidays (`id`, `name`,
       `start`, `end`, `type`, substitute flag) for a **window from 1 January last year to
       31 December five years ahead (call)**;
   - tag a release.
@@ -306,7 +322,8 @@ Under `appsettings.json` → `OpenOrClosed:Holidays` **(call: site-wide, not per
   `Source: Dates`, the package works out dates from the bundled rules until its first successful
   fetch.
 - **Background refresh:** a hosted background job fetches `index.json`. If the registry version has
-  changed, it fetches the files for **regions that some Holidays value uses** (call) and writes
+  changed, it fetches the files for **regions that some Holidays value uses** (call), counting both
+  a value's `region` and the regions its `regionHoliday` holidays point at, and writes
   them to `umbraco/Data/OpenOrClosed/Holidays/`. Writes are atomic: write to a temporary file, then
   rename. It ignores any file whose `schemaVersion` is newer than the installed engine supports,
   logs one warning per registry version, and keeps the previous copy.
@@ -353,8 +370,20 @@ Under `appsettings.json` → `OpenOrClosed:Holidays` **(call: site-wide, not per
 
 - **`rule`:** an engine rule string. When it's present, `start`, `end` and `repeatYearly` are
   ignored. The dialog writes rule strings from its controls; editors never type them.
+- **`regionHoliday`:** a reference to one holiday in a region's list, for example
+  `{ "region": "CN", "id": "chinese-new-year" }`. When it's present, `start`, `end`,
+  `repeatYearly` and `rule` are ignored, and the dates come from the registry like any region
+  holiday's. **It is stored as a reference, not copied into a rule string (call)**, so registry
+  corrections (a fixed rule, a moon-sighting date for an Islamic holiday) reach the page.
+  - **Name:** the holiday's own `name`, as today. The dialog fills it in with the registry's name in
+    the editor's language, and the editor can change it.
+  - **Holiday types:** any type can be picked. The "public holidays on by default" filter applies
+    only to the value's own region.
+  - **Missing id:** if the region no longer has the id, the holiday produces no dates and is kept.
+    The editor shows it with a warning that it's no longer in that list.
+  - It counts as one of the editor's **own** holidays for precedence and in `source`.
 - **`daysBefore`** and **`daysAfter`:** non-negative integers, default 0. They widen every
-  occurrence, for fixed holidays as well as rule holidays.
+  occurrence, for fixed holidays, rule holidays and `regionHoliday` holidays alike.
 
 **Holidays on the same date:** an editor's own holiday beats a region holiday. Among the editor's
 own holidays, the existing rule applies (earliest occurrence start, then list order). Among region
@@ -427,8 +456,11 @@ Under the backoffice's Management API, authorised for backoffice users:
 - `GET …/open-or-closed/holidays/regions`: the region tree from the current index.
 - `GET …/open-or-closed/holidays/regions/{code}?from=&to=`: a region's holidays in that range, with
   `id`, `name`, dates and `type`.
-- `POST …/open-or-closed/holidays/preview`: takes a rule string, `daysBefore`, `daysAfter` and a
-  year count. Returns the next occurrences.
+- `POST …/open-or-closed/holidays/preview`: takes either a rule string or a `regionHoliday`
+  reference, plus `daysBefore`, `daysAfter` and a year count. Returns the next occurrences.
+
+The dialog's holiday list for another region comes from the same
+`GET …/holidays/regions/{code}` endpoint.
 
 The backoffice client is generated or written the same way as other Umbraco packages' clients
 **(builder's call)**.
@@ -453,17 +485,18 @@ Public holidays
 
 - **Editing a row** (✎) opens the existing holiday dialog in region mode. The name and dates are
   read-only. Days before/after and the hours mode are editable.
-- **The holiday dialog** gains a **Dates** choice between *Fixed dates* (today's controls) and
-  *Rule*. *Rule* has a rule kind dropdown with these choices:
+- **The holiday dialog** gains a **Dates** choice between *Fixed dates* (today's controls),
+  *A rule* and *A public holiday*. *A rule* has a rule kind choice:
   - *Same date each year*;
   - *Days around Easter*;
   - *Weekday of a month* (nth or last; one month or every month);
   - *Every N weeks*.
 
-  Each kind shows its own controls. The dialog also gets *Days before* and *Days after*, plus a
-  preview of the next three occurrences from the preview endpoint.
+  Each kind shows its own controls. *A public holiday* has Country, State or region, and Holiday
+  pickers, and offers every country. Both *A rule* and *A public holiday* get *Extra days before*
+  and *Extra days after*, plus a preview of the next three occurrences from the preview endpoint.
 - **The holiday list's "Repeats" column** shows rule holidays in words, for example "Last Sunday of
-  every month".
+  every month", and a `regionHoliday` as "From China's public holidays".
 - **No connection:** if the endpoints fail, the section shows the stored region and overrides
   read-only, with an error. The editor's own fixed holidays still work.
 - **New text:** all new strings go into the localisation files, matching the existing
@@ -471,9 +504,12 @@ Public holidays
 
 ### Data type setting
 
-There is one new data type setting: **Default region** (a text box, optional). It sets the region
-of a new value, so a single-country site doesn't make every editor choose. Editors can change it
-per value.
+There is one new data type setting: **Default region** (optional). It sets the region of a new
+value, so a single-country site doesn't make every editor choose. Editors can change it per value.
+It uses the same Country and State pickers as the editor, not a text box **(call)**: picking can't
+produce a code the registry doesn't have.
+
+The existing **Time zone** setting keeps its picker (`OpenOrClosed.PropertyEditorUi.TimeZone`).
 
 ## Testing
 
@@ -487,15 +523,18 @@ per value.
   - falling back from dates to rules;
   - a cache file with a newer `schemaVersion`;
   - override precedence, widening, expiry, and an override for a removed id;
+  - a `regionHoliday` from a region other than the value's, including one whose id was removed,
+    and the background refresh fetching that region;
   - `IsOpenAt` across a substitute day;
   - all of it in a non-UTC zone, the same as the #93 tests.
 - **Client:**
   - component tests for the Public holidays section with a mocked endpoint;
   - the dialog's rule controls producing the right rule strings, and reading them back;
+  - the dialog's *A public holiday* choice storing a `regionHoliday` reference, and reading it back;
   - the error state when there's no connection.
 - **Manual:** a backoffice click-through on the 17 and 19 test sites. Pick AU-VIC, switch Boxing
-  Day off, add "Easter long weekend" (Easter −2 for 4 days), and check the Delivery API's
-  `upcoming`.
+  Day off, add "Easter long weekend" (Easter −2 for 4 days), add Chinese New Year from China's
+  list, and check the Delivery API's `upcoming`.
 
 ## Delivery order
 
@@ -521,9 +560,10 @@ Decided by the maintainer:
 - Approach B: rules, with a C# engine as its own NuGet package.
 - Sites choose between registry dates and local rules.
 - Editors can add days before and after a holiday.
+- Editors can add a holiday from any country's list, not only their own region's.
 - The registry repository is `YourITGroup/HolidayRules`.
-- Calendar code is ported from date-holidays in stages: Bengali, equinoxes and solstices come after
-  1.0.
+- Calendar code is ported from date-holidays in stages: Bengali, Tibetan, equinoxes and solstices
+  come after 1.0.
 - Packages are published with NuGet trusted publishing, so no API key is stored.
 
 Calls made by the author, open to change:
@@ -531,10 +571,15 @@ Calls made by the author, open to change:
 - The rule language is date-holidays' specification, plus `every N weeks since` and
   `in every month`.
 - Stable holiday `id`s are added during the import.
+- A holiday from another region's list is stored as a reference, not copied into a rule string.
+- Default region uses Country and State pickers.
 - The dates files cover 1 January last year to five years ahead.
+- Rule files are made self-contained at import: shared names and borrowed days are copied in.
+- Dates files sit in folders by region path.
+- A substitute day's id is its holiday's id plus `-substitute`.
 - Settings are site-wide in `appsettings.json`, defaulting to `Rules`.
 - Two packages from HolidayRules: the `HolidayRules` engine (MIT) and `HolidayRules.Data` rules
-  (CC BY-SA 3.0). OpenOrClosed stays MIT, and its offline copy of the rules comes from the data
+  (CC BY-SA 4.0). OpenOrClosed stays MIT, and its offline copy of the rules comes from the data
   package. Dates files are not bundled.
 - Only regions that are in use are fetched.
 - `public` holidays are on by default; other types are off.

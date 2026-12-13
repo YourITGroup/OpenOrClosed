@@ -6,10 +6,8 @@ on:
 
 env:
   CLIENT_PROJECT: OpenOrClosed/Client
-  PLUGIN_PROJECT: OpenOrClosed/OpenOrClosed.csproj
-  TEST_PROJECT: tests/OpenOrClosed.Tests/OpenOrClosed.Tests.csproj
   OUTPUT_PATH: ./build-out/
-  
+
 jobs:
   publish-nuget:
     runs-on: ubuntu-latest
@@ -17,8 +15,10 @@ jobs:
       contents: write
 
     strategy:
+      fail-fast: false
       matrix:
-        dotnet-version: ['10.x']
+        # The package ships one flavour per supported Umbraco major, built from the same commit.
+        umbraco-major: ['17', '19']
 
     steps:
 
@@ -26,29 +26,58 @@ jobs:
       uses: actions/checkout@v7
       with:
         fetch-depth: 0
-      
-    - name: Setup .NET Core SDK ${{ matrix.dotnet-version }}
-      uses: actions/setup-dotnet@v6
 
+    # Umbraco 17 builds on .NET 10, Umbraco 19 on .NET 11. Every leg gets both SDKs, which
+    # keeps the legs identical and lets the 19 leg run the tests against both flavours.
+    - name: Setup .NET SDKs
+      uses: actions/setup-dotnet@v6
       with:
-        dotnet-version: ${{ matrix.dotnet-version }}
-  
+        dotnet-version: |
+          10.x
+          11.x
+
     - name: Setup Node
       uses: actions/setup-node@v7
       with:
         node-version-file: '${{env.CLIENT_PROJECT}}/package.json'
         cache: 'npm'
         cache-dependency-path: '${{env.CLIENT_PROJECT}}/package-lock.json'
-        
+
+    # build.proj owns the major-to-project mapping, so ask it rather than repeating it here.
     - name: Get Release Version
       id: package_version
       run: |
-        version=$(dotnet msbuild "${{ env.PLUGIN_PROJECT }}" -getProperty:Version)
+        version=$(dotnet msbuild build.proj -t:PrintVersion \
+          -p:UmbracoMajors=${{ matrix.umbraco-major }} \
+          -nologo -verbosity:minimal | tr -d '[:space:]')
         if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
-          echo "::error::'$version' in ${{ env.PLUGIN_PROJECT }} is not a semantic version"
+          echo "::error::'$version' for the Umbraco ${{ matrix.umbraco-major }} flavour is not a semantic version"
           exit 1
         fi
+        echo "Umbraco ${{ matrix.umbraco-major }} flavour is version $version"
         echo "version=$version" >> "$GITHUB_OUTPUT"
+
+    # A release need not bump every flavour: 19.0.0 ships while 17 stays where it is. A flavour
+    # whose version is already released has nothing to publish, so its leg says so and stops,
+    # rather than failing on `gh release create` for a tag that exists. Any error other than
+    # "no such release" fails the leg, so an outage is never mistaken for "not released".
+    - name: Check whether v${{ steps.package_version.outputs.version }} is already released
+      id: released
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        VERSION: ${{ steps.package_version.outputs.version }}
+        MAJOR: ${{ matrix.umbraco-major }}
+      run: |
+        if gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$VERSION" --jq .tag_name >/dev/null 2>"$RUNNER_TEMP/release-check.err"; then
+          echo "::notice title=Umbraco $MAJOR flavour not released::v$VERSION is already released, so this leg publishes nothing. Bump the Umbraco $MAJOR flavour's version to release it."
+          echo "released=true" >> "$GITHUB_OUTPUT"
+        elif grep -q "HTTP 404" "$RUNNER_TEMP/release-check.err"; then
+          echo "v$VERSION is not released yet; publishing it."
+          echo "released=false" >> "$GITHUB_OUTPUT"
+        else
+          cat "$RUNNER_TEMP/release-check.err" >&2
+          exit 1
+        fi
 
     - name: Check Version v${{ steps.package_version.outputs.version }} Pre-Release state
       id: check_prerelease
@@ -61,27 +90,26 @@ jobs:
           echo "prerelease=false" >> $GITHUB_OUTPUT
         fi
 
-    - name: Install Node dependencies
-      run: npm ci
-      working-directory: ${{env.CLIENT_PROJECT}}
+    # build.sh is the single source of truth for how this package is built: it builds the
+    # backoffice client bundle, then builds and packs the selected Umbraco flavour.
+    - name: Build and pack
+      if: steps.released.outputs.released == 'false'
+      run: ./build.sh --major ${{ matrix.umbraco-major }} --configuration Release --output ${{ env.OUTPUT_PATH }}
 
-    - name: Build Client
-      run: npm run build
-      working-directory: ${{env.CLIENT_PROJECT}}
-  
-    - name: Build
-      run: dotnet build ${{ env.PLUGIN_PROJECT }} --configuration Release
+    # Runs once, on the 19 leg, and only when that leg is about to publish (the tests need the
+    # client bundle the build step produces).
+    - name: Test package
+      if: matrix.umbraco-major == '19' && steps.released.outputs.released == 'false'
+      run: |
+        dotnet test tests/OpenOrClosed.Tests -c Release
+        dotnet test tests/OpenOrClosed.Tests.V17 -c Release
 
-    - name: Test
-      run: dotnet test ${{ env.TEST_PROJECT }} --configuration Release
-
-    - name: Create the package
-      run: dotnet pack ${{ env.PLUGIN_PROJECT }} --no-build --no-restore --configuration Release -o ${{ env.OUTPUT_PATH }}
-      
     - name: Publish to NuGet
+      if: steps.released.outputs.released == 'false'
       run: dotnet nuget push ${{ env.OUTPUT_PATH }}*.nupkg -s https://api.nuget.org/v3/index.json --skip-duplicate --api-key ${{ secrets.NUGET_API_KEY }}
 
     - name: Create Release Tag v${{ steps.package_version.outputs.version }}
+      if: steps.released.outputs.released == 'false'
       id: release
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -95,6 +123,7 @@ jobs:
           --jq '"id=\(.databaseId)\nhtml_url=\(.url)\nupload_url=\(.uploadUrl)"' >> "$GITHUB_OUTPUT"
 
     - name: Release information for v${{ steps.package_version.outputs.version }}
+      if: steps.released.outputs.released == 'false'
       run: |
         echo Release Id: ${{ steps.release.outputs.id }}
         echo Upload URL: ${{ steps.release.outputs.upload_url }}

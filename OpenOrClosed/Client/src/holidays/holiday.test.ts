@@ -65,6 +65,10 @@ describe('todayIso', () => {
         const pad = (value: number) => String(value).padStart(2, '0');
         expect(todayIso()).toBe(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`);
     });
+
+    it('takes a zone and an instant', () => {
+        expect(todayIso('Australia/Sydney', new Date('2026-12-13T21:30:00Z'))).toBe('2026-12-14');
+    });
 });
 
 describe('isExpired', () => {

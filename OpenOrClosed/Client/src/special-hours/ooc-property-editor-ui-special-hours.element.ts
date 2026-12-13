@@ -2,6 +2,8 @@ import { html, css, customElement } from '@umbraco-cms/backoffice/external/lit';
 import { BusinessHoursBaseElement, type BaseDayInterface, type BaseHoursConfig } from '../shared/business-hours-base.element.js';
 import { umbBindToValidation } from '@umbraco-cms/backoffice/validation';
 import { normalizeComments } from '../shared/normalize-comments.js';
+import { todayIn } from '../shared/time-zone.js';
+import type { OocTimeZoneState } from '../time-zone/time-zone-source.controller.js';
 import { sortByDate } from './sort-days.js';
 import type { UmbPropertyEditorUiElement } from '@umbraco-cms/backoffice/property-editor';
 
@@ -48,13 +50,23 @@ export class OocPropertyEditorUiSpecialHoursElement extends BusinessHoursBaseEle
         });
     }
 
+    /**
+     * Set while past dates are due to be removed but the zone is still being read from the
+     * `timeZoneProperty`. Removing now, under the data type fallback's today, and again once the
+     * property's zone arrives could drop an entry the real today keeps (Review Focus 5).
+     */
+    private _removalPending = false;
+
     protected _initializeValue() {
         if (!this.value || !Array.isArray(this.value)) {
             this.value = [];
         }
-        
+
+        this._removalPending = false;
         if (this._config.removeOldDates) {
-            this._removeOldDates();
+            const zone = this._zoneSource.state;
+            if (zone.settled) this._removeOldDates(todayIn(zone.zone));
+            else this._removalPending = true;
         }
         
         this.value = sortByDate(normalizeComments(this.value));
@@ -62,15 +74,25 @@ export class OocPropertyEditorUiSpecialHoursElement extends BusinessHoursBaseEle
         this.requestUpdate();
     }
 
-    private _removeOldDates() {
-        // Compare as plain calendar dates. `new Date('2026-08-19')` is parsed as UTC midnight, so
-        // comparing it against a local Date drops today's entry in negative UTC offsets.
-        const today = new Date();
-        const currentDate = this._toDateKey(today.getFullYear(), today.getMonth() + 1, today.getDate());
+    protected _onZoneState(state: OocTimeZoneState) {
+        if (!this._removalPending || !state.settled) return;
+        this._removalPending = false;
 
+        // Part of loading, like the removal in `_initializeValue`, so no change event: the value
+        // the workspace holds is only replaced once the editor makes a real edit.
+        this._removeOldDates(todayIn(state.zone));
+        this._days = [...this.value];
+    }
+
+    /**
+     * `today` is `YYYY-MM-DD` in the effective zone. Dates are compared as plain calendar dates:
+     * `new Date('2026-08-19')` is parsed as UTC midnight, so comparing it against a local Date
+     * drops today's entry in negative UTC offsets.
+     */
+    private _removeOldDates(today: string) {
         this.value = this.value.filter(day => {
             if (!day.date) return true;
-            return this._dateKey(day.date) >= currentDate;
+            return this._dateKey(day.date) >= today;
         });
     }
 
@@ -206,6 +228,7 @@ export class OocPropertyEditorUiSpecialHoursElement extends BusinessHoursBaseEle
 
     render() {
         return html`
+            ${this._renderTimeZoneLine()}
             <div>
                 ${this._days.map((day, dayIndex) => html`
                     <div class="special-day">

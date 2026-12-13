@@ -16,6 +16,13 @@ export interface OocTimeZoneState {
     note?: OocTimeZoneNote;
     /** A developer mistake, shown instead of or beside the zone line. */
     warning?: 'missing' | 'variant';
+    /**
+     * True once this is the final answer for the current settings: no `timeZoneProperty` is
+     * configured, the property turned out to be missing or culture-variant, or its value has
+     * arrived. Until then `zone` is the data type fallback shown while the property is read, so
+     * anything that acts on "today" once (Special Hours removing past dates) must wait for this.
+     */
+    settled: boolean;
 }
 
 type Probe = 'pending' | 'present' | 'missing' | 'variant';
@@ -37,10 +44,12 @@ export class OocTimeZoneSourceController extends UmbControllerBase {
 
     #probe: Probe = 'pending';
     #value: unknown;
+    #valueArrived = false;
     #label?: string;
     #generation = 0;
 
-    #state: OocTimeZoneState = { source: 'none' };
+    // No settings yet means no zone property, which is already the final answer.
+    #state: OocTimeZoneState = { source: 'none', settled: true };
 
     constructor(host: UmbControllerHost, onChange: (state: OocTimeZoneState) => void) {
         super(host, 'OocTimeZoneSourceController');
@@ -89,11 +98,13 @@ export class OocTimeZoneSourceController extends UmbControllerBase {
     async #build(generation: number) {
         for (const alias of OBSERVER_ALIASES) this.removeUmbControllerByAlias(alias);
         this.#value = undefined;
+        this.#valueArrived = false;
         this.#label = undefined;
 
         const alias = this.#alias;
         const dataset = this.#dataset;
-        // No dataset (the data type settings UI) is the same as an alias that is not there.
+        // No dataset (the data type settings UI) shows as an alias that is not there, but it does
+        // not settle: the context can still arrive, and `#compute` keeps that case unsettled.
         this.#probe = !alias ? 'pending' : dataset ? 'pending' : 'missing';
         this.#publish();
         if (!alias || !dataset) return;
@@ -123,6 +134,7 @@ export class OocTimeZoneSourceController extends UmbControllerBase {
             value,
             (current) => {
                 this.#value = current;
+                this.#valueArrived = true;
                 this.#publish();
             },
             '_oocZoneValue',
@@ -146,10 +158,11 @@ export class OocTimeZoneSourceController extends UmbControllerBase {
     #compute(): OocTimeZoneState {
         const alias = this.#alias;
         const dataTypeZone = this.#settings.timeZone && isKnownZone(this.#settings.timeZone) ? this.#settings.timeZone : undefined;
+        const settled = this.#isSettled();
         const fallback = (extra: Partial<OocTimeZoneState> = {}): OocTimeZoneState =>
             dataTypeZone
-                ? { zone: dataTypeZone, source: 'dataType', ...extra }
-                : { source: 'none', ...extra };
+                ? { zone: dataTypeZone, source: 'dataType', ...extra, settled }
+                : { source: 'none', ...extra, settled };
 
         if (!alias) return fallback();
         const propertyLabel = this.#label ?? alias;
@@ -165,7 +178,15 @@ export class OocTimeZoneSourceController extends UmbControllerBase {
         const value = typeof this.#value === 'string' ? this.#value.trim() : '';
         if (value === '') return fallback({ propertyLabel, note: 'empty' });
         if (!isKnownZone(value)) return fallback({ propertyLabel, note: 'invalid' });
-        return { zone: value, source: 'property', propertyLabel };
+        return { zone: value, source: 'property', propertyLabel, settled };
+    }
+
+    #isSettled(): boolean {
+        if (!this.#alias) return true;
+        // Without a dataset the 'missing' probe is provisional: one can still be provided.
+        if (!this.#dataset) return false;
+        if (this.#probe === 'missing' || this.#probe === 'variant') return true;
+        return this.#probe === 'present' && this.#valueArrived;
     }
 
     #publish() {

@@ -249,3 +249,34 @@ describe('standard hours editor: reversed values', () => {
         expect($('.standard-day .hours-closed')?.textContent?.trim()).toBe('Shut');
     });
 });
+
+describe('standard hours editor: time zone (#93)', () => {
+    const line = (root: { $: (s: string) => HTMLElement | null }) =>
+        root.$('ooc-time-zone-line') as (HTMLElement & { state: Record<string, unknown> }) | null;
+
+    it('shows the data type zone line', async () => {
+        const mounted = await mountEditor(week(), { timeZone: 'Australia/Sydney' });
+        const zoneLine = line(mounted)!;
+        await (zoneLine as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+
+        expect(zoneLine.state).toMatchObject({ zone: 'Australia/Sydney', source: 'dataType' });
+        expect(zoneLine.shadowRoot!.querySelector('.line')).not.toBeNull();
+        // Above the rows, not among them.
+        expect(zoneLine.compareDocumentPosition(mounted.$('.standard-day')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('no zone settings, no line', async () => {
+        const mounted = await mountEditor(week());
+        const zoneLine = line(mounted);
+        await (zoneLine as unknown as { updateComplete?: Promise<unknown> } | null)?.updateComplete;
+
+        expect(zoneLine?.shadowRoot?.textContent?.trim() ?? '').toBe('');
+    });
+
+    it('zone line does not mark the value changed on load', async () => {
+        const { changes } = await mountEditor(week(), { timeZone: 'Australia/Sydney' });
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        expect(changes()).toBe(0);
+    });
+});

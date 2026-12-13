@@ -10,8 +10,13 @@ import './ooc-time-zone-line.element.js';
 /** Owns a source controller and renders the line from its state, as an hours editor does. */
 @customElement('ooc-test-zone-host')
 class ZoneHost extends UmbLitElement {
-    @state() zoneState: OocTimeZoneState = { source: 'none' };
-    controller = new OocTimeZoneSourceController(this, (s) => (this.zoneState = s));
+    @state() zoneState: OocTimeZoneState = { source: 'none', settled: true };
+    /** Every state the controller published, in order. */
+    history: OocTimeZoneState[] = [];
+    controller = new OocTimeZoneSourceController(this, (s) => {
+        this.history.push(s);
+        this.zoneState = s;
+    });
 
     override render() {
         return html`<ooc-time-zone-line .state=${this.zoneState}></ooc-time-zone-line>`;
@@ -29,7 +34,7 @@ async function mountLine(settings: OocTimeZoneSettings, properties?: Props) {
     document.body.appendChild(parent);
     await host.updateComplete;
     host.controller.setSettings(settings);
-    return { host, dataset, line: () => host.shadowRoot!.querySelector('ooc-time-zone-line') as HTMLElement };
+    return { host, parent, dataset, line: () => host.shadowRoot!.querySelector('ooc-time-zone-line') as HTMLElement };
 }
 
 /** What the line rendered, as plain text, once the controller has settled. */
@@ -80,14 +85,14 @@ describe('zone line', () => {
         const { host } = await mountLine({}, { timeZone: { value: 'Europe/London' } });
 
         expect(await text(host)).toBe('');
-        expect(host.zoneState).toEqual({ source: 'none' });
+        expect(host.zoneState).toEqual({ source: 'none', settled: true });
     });
 
     it('data type zone only', async () => {
         const { host } = await mountLine({ timeZone: 'Australia/Sydney' }, {});
 
         await text(host, /timeZoneLineDataType/);
-        expect(host.zoneState).toEqual({ zone: 'Australia/Sydney', source: 'dataType' });
+        expect(host.zoneState).toEqual({ zone: 'Australia/Sydney', source: 'dataType', settled: true });
         expect(await termCalls(host)).toEqual([
             ['openOrClosed_timeZoneLineDataType', SYDNEY, expect.stringMatching(/^UTC[+-]\d\d:\d\d$/)],
         ]);
@@ -192,6 +197,82 @@ describe('zone line', () => {
         const { host } = await mountLine({ timeZone: 'Not/AZone' }, {});
 
         expect(await text(host)).toBe('');
-        expect(host.zoneState).toEqual({ source: 'none' });
+        expect(host.zoneState).toEqual({ source: 'none', settled: true });
+    });
+});
+
+// Special Hours removes past dates against "today", so it must not act on the data type fallback
+// the controller shows while the property is still being read, and then again on the real zone.
+describe('zone source: settled', () => {
+    it('settles at once when no zone property is configured', async () => {
+        const { host } = await mountLine({ timeZone: 'Australia/Sydney' }, {});
+
+        // Synchronously, straight after setSettings: there is nothing to wait for.
+        expect(host.controller.state).toEqual({ zone: 'Australia/Sydney', source: 'dataType', settled: true });
+    });
+
+    it('is not settled while the property is read, then settles on its value', async () => {
+        const { host } = await mountLine(
+            { timeZone: 'Europe/London', timeZoneProperty: 'timeZone' },
+            { timeZone: { value: 'Australia/Sydney' } },
+        );
+
+        expect(host.controller.state).toMatchObject({ zone: 'Europe/London', settled: false });
+        await vi.waitFor(() => expect(host.controller.state.settled).toBe(true));
+        expect(host.controller.state).toMatchObject({ zone: 'Australia/Sydney', source: 'property' });
+    });
+
+    it('settles on the fallback when the property is not on the element', async () => {
+        const { host } = await mountLine({ timeZone: 'Australia/Sydney', timeZoneProperty: 'nope' }, { other: {} });
+
+        await vi.waitFor(() => expect(host.controller.state.settled).toBe(true));
+        expect(host.controller.state).toMatchObject({ zone: 'Australia/Sydney', note: 'missing' });
+    });
+
+    it('settles on the fallback when the property varies by culture', async () => {
+        const { host } = await mountLine(
+            { timeZone: 'Australia/Sydney', timeZoneProperty: 'timeZone' },
+            { timeZone: { value: 'Europe/London', culture: 'en-GB' } },
+        );
+
+        await vi.waitFor(() => expect(host.controller.state.settled).toBe(true));
+        expect(host.controller.state).toMatchObject({ zone: 'Australia/Sydney', warning: 'variant' });
+    });
+
+    it('settles on an empty property', async () => {
+        const { host } = await mountLine(
+            { timeZone: 'Australia/Sydney', timeZoneProperty: 'timeZone' },
+            { timeZone: { value: '' } },
+        );
+
+        await vi.waitFor(() => expect(host.controller.state.settled).toBe(true));
+        expect(host.controller.state).toMatchObject({ zone: 'Australia/Sydney', note: 'empty' });
+    });
+
+    it('does not settle without a dataset, and settles on the property once one arrives', async () => {
+        const { host, parent } = await mountLine({ timeZone: 'Europe/London', timeZoneProperty: 'timeZone' });
+        await text(host);
+
+        // Shown as missing, but a dataset can still turn up; settling here would let Special Hours
+        // remove dates under London's today and then again under Sydney's.
+        expect(host.controller.state).toMatchObject({ note: 'missing', settled: false });
+
+        provideFakeDataset(parent, { timeZone: { value: 'Australia/Sydney' } });
+
+        await vi.waitFor(() =>
+            expect(host.controller.state).toMatchObject({ zone: 'Australia/Sydney', source: 'property', settled: true }),
+        );
+    });
+
+    it('never reports settled on a zone it later replaces', async () => {
+        const settledZones: Array<string | undefined> = [];
+        const { host } = await mountLine(
+            { timeZone: 'Europe/London', timeZoneProperty: 'timeZone' },
+            { timeZone: { value: 'Australia/Sydney' } },
+        );
+        await vi.waitFor(() => expect(host.controller.state.settled).toBe(true));
+        for (const state of host.history) if (state.settled) settledZones.push(state.zone);
+
+        expect(settledZones).toEqual(['Australia/Sydney']);
     });
 });

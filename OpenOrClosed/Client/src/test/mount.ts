@@ -1,4 +1,5 @@
 import type { LitElement } from '@umbraco-cms/backoffice/external/lit';
+import { UmbPropertyEditorConfigCollection } from '@umbraco-cms/backoffice/property-editor';
 
 /** A property editor's config as Umbraco hands it over: an array of alias/value pairs. */
 export type EditorConfig = Record<string, unknown>;
@@ -15,13 +16,19 @@ export interface Mounted<E extends LitElement> {
 /**
  * Creates a property editor element the way the workspace does - config and value set before it
  * is connected - and waits for its first render.
+ *
+ * `parent` must already be in the document; it is where a test provides contexts such as the
+ * property dataset. Without it the element goes straight into `document.body`.
  */
 export async function mount<E extends LitElement & { value: unknown; config?: unknown }>(
     tagName: string,
-    { value, config = {} }: { value?: unknown; config?: EditorConfig } = {},
+    { value, config = {}, parent = document.body }: { value?: unknown; config?: EditorConfig; parent?: HTMLElement } = {},
 ): Promise<Mounted<E>> {
     const element = document.createElement(tagName) as E;
-    element.config = Object.entries(config).map(([alias, configValue]) => ({ alias, value: configValue }));
+    // The collection the workspace hands over: an array that also answers `getValueByAlias`.
+    element.config = new UmbPropertyEditorConfigCollection(
+        Object.entries(config).map(([alias, configValue]) => ({ alias, value: configValue })),
+    );
     // Assigned even when undefined, as the property wrapper does for a new document.
     element.value = value === undefined ? undefined : structuredClone(value);
 
@@ -31,7 +38,7 @@ export async function mount<E extends LitElement & { value: unknown; config?: un
         if (event.target === element) count++;
     });
 
-    document.body.appendChild(element);
+    parent.appendChild(element);
     await element.updateComplete;
 
     return {

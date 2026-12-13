@@ -178,6 +178,7 @@ export class OocPropertyEditorUiStandardHoursElement extends BusinessHoursBaseEl
 
     render() {
         return html`
+            ${this._renderTimeZoneLine()}
             <div>
                 ${this._days.map((day, dayIndex) => html`
                     <div class="standard-day">

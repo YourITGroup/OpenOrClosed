@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTestHost } from '../../clipboard/test-host.js';
 import { wrapEntryValue } from '../../clipboard/entry-value.js';
 import { OocSpecialHoursClipboardPasteTranslator } from './paste.translator.js';
@@ -104,5 +104,36 @@ describe('OocSpecialHoursClipboardPasteTranslator isCompatibleValue', () => {
         await expect(
             translator().isCompatibleValue([specialDay(null)], removeOldDates(true)),
         ).resolves.toBe(true);
+    });
+});
+
+describe('OocSpecialHoursClipboardPasteTranslator isCompatibleValue in a time zone (#93)', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    // 21:30 UTC on 13 December is the 14th in Sydney, but the 13th west of UTC+02:30.
+    const atNight = () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-12-13T21:30:00Z'));
+    };
+
+    it("isCompatibleValue uses the data type zone's today", async () => {
+        atNight();
+        const config = [...removeOldDates(true), { alias: 'timeZone', value: 'Australia/Sydney' }];
+
+        await expect(translator().isCompatibleValue([specialDay('2026-12-13')], config)).resolves.toBe(false);
+        await expect(translator().isCompatibleValue([specialDay('2026-12-14')], config)).resolves.toBe(true);
+
+        // The contrast keeps this independent of the test machine's zone.
+        const newYork = [...removeOldDates(true), { alias: 'timeZone', value: 'America/New_York' }];
+        await expect(translator().isCompatibleValue([specialDay('2026-12-13')], newYork)).resolves.toBe(true);
+    });
+
+    it('ignores a time zone setting the browser does not recognise rather than throwing', async () => {
+        const config = [...removeOldDates(true), { alias: 'timeZone', value: 'Not/AZone' }];
+
+        await expect(translator().isCompatibleValue([specialDay(FUTURE)], config)).resolves.toBe(true);
+        await expect(translator().isCompatibleValue([specialDay(PAST)], config)).resolves.toBe(false);
     });
 });

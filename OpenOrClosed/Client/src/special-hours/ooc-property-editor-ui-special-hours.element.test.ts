@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fire, localDateKey, mount, type EditorConfig } from '../test/mount.js';
+import { provideFakeDataset } from '../test/fake-dataset.js';
 import type { HoursOfBusiness } from '../shared/business-hours-base.element.js';
-import './ooc-property-editor-ui-special-hours.element.js';
-import type {
+import {
     OocPropertyEditorUiSpecialHoursElement,
-    SpecialDay,
+    type SpecialDay,
 } from './ooc-property-editor-ui-special-hours.element.js';
 
 const TAG = 'ooc-property-editor-ui-special-hours';
@@ -30,6 +30,8 @@ const dates = (value: SpecialDay[]) => value.map((d) => d.date);
 
 afterEach(() => {
     document.body.innerHTML = '';
+    vi.useRealTimers();
+    vi.restoreAllMocks();
 });
 
 describe('special hours editor: initial value', () => {
@@ -211,5 +213,103 @@ describe('special hours editor: opening a date', () => {
         await fire(element, $$('uui-toggle')[1], 'change');
 
         expect(element.value[0].hoursOfBusiness[0].byAppointmentOnly).toBe(true);
+    });
+});
+
+describe('special hours editor: time zone (#93)', () => {
+    // 21:30 UTC on 13 December is already 08:30 on the 14th in Sydney (UTC+11), but still the
+    // 13th anywhere west of UTC+02:30.
+    const NOW = new Date('2026-12-13T21:30:00Z');
+    const SYDNEY_TODAY = '2026-12-14';
+
+    const line = (root: { $: (s: string) => HTMLElement | null }) =>
+        root.$('ooc-time-zone-line') as (HTMLElement & { state: Record<string, unknown>; updateComplete: Promise<unknown> }) | null;
+
+    /** Records the "today" every removal pass used. */
+    function spyOnRemoval() {
+        return vi.spyOn(OocPropertyEditorUiSpecialHoursElement.prototype as never, '_removeOldDates' as never);
+    }
+
+    it('shows the data type zone line', async () => {
+        const mounted = await mountEditor([closed(CHRISTMAS)], { timeZone: 'Australia/Sydney' });
+        const zoneLine = line(mounted)!;
+        await zoneLine.updateComplete;
+
+        expect(zoneLine.state).toMatchObject({ zone: 'Australia/Sydney', source: 'dataType' });
+        expect(zoneLine.shadowRoot!.querySelector('.line')).not.toBeNull();
+        expect(zoneLine.compareDocumentPosition(mounted.$('.special-day')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('no zone settings, no line', async () => {
+        const mounted = await mountEditor([closed(CHRISTMAS)]);
+        const zoneLine = line(mounted);
+        await zoneLine?.updateComplete;
+
+        expect(zoneLine?.shadowRoot?.textContent?.trim() ?? '').toBe('');
+    });
+
+    it('zone line does not mark the value changed on load', async () => {
+        const { changes } = await mountEditor([closed(CHRISTMAS)], { timeZone: 'Australia/Sydney' });
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        expect(changes()).toBe(0);
+    });
+
+    it("removeOldDates uses the zone's today", async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(NOW);
+
+        const sydney = await mountEditor([closed('2026-12-13'), closed(SYDNEY_TODAY)], {
+            timeZone: 'Australia/Sydney',
+        });
+        // The contrast is what makes this independent of the test machine's own zone: the browser's
+        // today cannot be both the 13th and the 14th.
+        const newYork = await mountEditor([closed('2026-12-13'), closed(SYDNEY_TODAY)], {
+            timeZone: 'America/New_York',
+        });
+
+        expect(dates(sydney.element.value)).toEqual([SYDNEY_TODAY]);
+        expect(dates(newYork.element.value)).toEqual(['2026-12-13', SYDNEY_TODAY]);
+    });
+
+    /** Mounts under a dataset whose `timeZone` property holds Sydney, and records every removal pass. */
+    async function mountUnderSydneyProperty(config: EditorConfig) {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(NOW);
+        const removal = spyOnRemoval();
+        const parent = document.createElement('div');
+        document.body.appendChild(parent);
+        provideFakeDataset(parent, { timeZone: { value: 'Australia/Sydney' } });
+
+        const mounted = await mount<OocPropertyEditorUiSpecialHoursElement>(TAG, {
+            value: [closed('2026-12-12'), closed('2026-12-13'), closed(SYDNEY_TODAY)],
+            config,
+            parent,
+        });
+        await vi.waitFor(() => expect(removal).toHaveBeenCalled());
+        await mounted.element.updateComplete;
+        return { ...mounted, todays: () => new Set(removal.mock.calls.map((call) => call[0])) };
+    }
+
+    it('removeOldDates waits for a property zone', async () => {
+        const { element, $$, changes, todays } = await mountUnderSydneyProperty({ timeZoneProperty: 'timeZone' });
+
+        expect(todays()).toEqual(new Set([SYDNEY_TODAY]));
+        expect(dates(element.value)).toEqual([SYDNEY_TODAY]);
+        expect($$('.special-day')).toHaveLength(1);
+        expect(changes()).toBe(0);
+    });
+
+    it('removeOldDates does not act on the data type fallback while the property zone is read', async () => {
+        // New York's today is still the 13th, so a pass under the fallback would show up here
+        // whatever zone the test machine is in.
+        const { element, changes, todays } = await mountUnderSydneyProperty({
+            timeZone: 'America/New_York',
+            timeZoneProperty: 'timeZone',
+        });
+
+        expect(todays()).toEqual(new Set([SYDNEY_TODAY]));
+        expect(dates(element.value)).toEqual([SYDNEY_TODAY]);
+        expect(changes()).toBe(0);
     });
 });

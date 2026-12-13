@@ -1,4 +1,4 @@
-import { css, customElement, html, property } from '@umbraco-cms/backoffice/external/lit';
+import { css, customElement, html, property, state, type PropertyValues } from '@umbraco-cms/backoffice/external/lit';
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
 import { UmbChangeEvent } from '@umbraco-cms/backoffice/event';
 import { umbOpenModal } from '@umbraco-cms/backoffice/modal';
@@ -16,6 +16,9 @@ import { OOC_RANGE_MODAL } from '../timeline/range-modal.token.js';
 import '../timeline/ooc-timeline.element.js';
 import { OOC_HOLIDAY_MODAL } from './holiday-modal.token.js';
 import { OOC_COPY_TARGETS_MODAL } from '../copy-targets/copy-targets.token.js';
+import { readTimeZoneSettings } from '../shared/time-zone.js';
+import { OocTimeZoneSourceController, type OocTimeZoneState } from '../time-zone/time-zone-source.controller.js';
+import '../time-zone/ooc-time-zone-line.element.js';
 import {
     duplicateHoliday,
     emptyHoliday,
@@ -38,6 +41,25 @@ export class OocHolidaysElement extends UmbLitElement implements UmbPropertyEdit
 
     @property({ attribute: false })
     config?: UmbPropertyEditorConfigCollection;
+
+    /**
+     * Which zone these holidays are in. Display and "today" only: expiry is shown, never applied,
+     * so a zone arriving late re-renders the marking without touching `value`.
+     */
+    @state()
+    private _zoneState: OocTimeZoneState = { source: 'none', settled: true };
+
+    private _zoneSource = new OocTimeZoneSourceController(this, (state) => (this._zoneState = state));
+
+    protected override willUpdate(changed: PropertyValues<this>) {
+        super.willUpdate(changed);
+        if (changed.has('config')) this._zoneSource.setSettings(readTimeZoneSettings(this.config));
+    }
+
+    /** Today in the effective zone, or the browser's when there is none. */
+    private _today(): string {
+        return todayIso(this._zoneState.zone);
+    }
 
     private _setting(alias: string): unknown {
         return this.config?.getValueByAlias(alias);
@@ -102,7 +124,7 @@ export class OocHolidaysElement extends UmbLitElement implements UmbPropertyEdit
     private async _editHoliday(index: number) {
         const schedule = this._schedule;
         const holidays = sortHolidays(schedule.holidays);
-        const holiday = index === NEW_HOLIDAY ? emptyHoliday(todayIso()) : holidays[index];
+        const holiday = index === NEW_HOLIDAY ? emptyHoliday(this._today()) : holidays[index];
 
         if (!holiday) return;
 
@@ -114,6 +136,7 @@ export class OocHolidaysElement extends UmbLitElement implements UmbPropertyEdit
                     presetHours: this._presetHours,
                     use24Hour: this._use24Hour,
                     showAppointmentOnly: this._showAppointmentOnly,
+                    timeZone: this._zoneState.zone,
                 },
             });
 
@@ -206,7 +229,7 @@ export class OocHolidaysElement extends UmbLitElement implements UmbPropertyEdit
     }
 
     private _removeExpired() {
-        const today = todayIso();
+        const today = this._today();
         this._setHolidays(this._schedule.holidays.filter((holiday) => !isExpired(holiday, today)));
     }
 
@@ -374,10 +397,11 @@ export class OocHolidaysElement extends UmbLitElement implements UmbPropertyEdit
     render() {
         const schedule = this._schedule;
         const holidays = sortHolidays(schedule.holidays);
-        const today = todayIso();
+        const today = this._today();
         const hasExpired = holidays.some((holiday) => isExpired(holiday, today));
 
         return html`
+            <ooc-time-zone-line .state=${this._zoneState}></ooc-time-zone-line>
             <div class="section">
                 <div class="section-head">
                     <h4>${this.localize.term('openOrClosed_defaultHolidayHours')}</h4>

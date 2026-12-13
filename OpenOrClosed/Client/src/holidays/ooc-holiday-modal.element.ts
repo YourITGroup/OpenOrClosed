@@ -45,7 +45,7 @@ export class OocHolidayModalElement extends UmbModalBaseElement<
 
         if (this.#seeded || !this.data) return;
 
-        const holiday = this.data.holiday ?? emptyHoliday(todayIso());
+        const holiday = this.data.holiday ?? emptyHoliday(todayIso(this.data.timeZone));
 
         this._name = holiday.name;
         this._start = holiday.start;

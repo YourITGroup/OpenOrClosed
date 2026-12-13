@@ -1,4 +1,4 @@
-import { css, customElement, html, property } from '@umbraco-cms/backoffice/external/lit';
+import { css, customElement, html, property, state, type PropertyValues } from '@umbraco-cms/backoffice/external/lit';
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
 import { UmbChangeEvent } from '@umbraco-cms/backoffice/event';
 import { umbOpenModal } from '@umbraco-cms/backoffice/modal';
@@ -17,6 +17,9 @@ import '../timeline/ooc-time-axis.element.js';
 import '../timeline/ooc-timeline.element.js';
 import { copyRangesTo, type WeeklyHoursDay } from './week.js';
 import { OOC_COPY_TARGETS_MODAL } from '../copy-targets/copy-targets.token.js';
+import { readTimeZoneSettings } from '../shared/time-zone.js';
+import { OocTimeZoneSourceController, type OocTimeZoneState } from '../time-zone/time-zone-source.controller.js';
+import '../time-zone/ooc-time-zone-line.element.js';
 
 // Re-exported so the clipboard manifest and anything else that reached for it here still can.
 export type { WeeklyHoursDay } from './week.js';
@@ -45,6 +48,17 @@ export class OocWeeklyHoursElement extends UmbLitElement implements UmbPropertyE
 
     @property({ attribute: false })
     config?: UmbPropertyEditorConfigCollection;
+
+    /** Which zone these hours are in. Read-only display, so it never touches `value`. */
+    @state()
+    private _zoneState: OocTimeZoneState = { source: 'none', settled: true };
+
+    private _zoneSource = new OocTimeZoneSourceController(this, (state) => (this._zoneState = state));
+
+    protected override willUpdate(changed: PropertyValues<this>) {
+        super.willUpdate(changed);
+        if (changed.has('config')) this._zoneSource.setSettings(readTimeZoneSettings(this.config));
+    }
 
     private _setting(alias: string): unknown {
         return this.config?.getValueByAlias(alias);
@@ -211,6 +225,7 @@ export class OocWeeklyHoursElement extends UmbLitElement implements UmbPropertyE
         const preset = this._presetHours;
 
         return html`
+            <ooc-time-zone-line .state=${this._zoneState}></ooc-time-zone-line>
             ${this._renderAxis()}
             ${WEEK.map(
                 (day) => html`

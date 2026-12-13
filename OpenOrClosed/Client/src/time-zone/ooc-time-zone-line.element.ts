@@ -16,7 +16,7 @@ const NOTE_KEYS: Record<OocTimeZoneNote, string | undefined> = {
 @customElement('ooc-time-zone-line')
 export class OocTimeZoneLineElement extends UmbLitElement {
     @property({ attribute: false })
-    state: OocTimeZoneState = { source: 'none' };
+    state: OocTimeZoneState = { source: 'none', settled: true };
 
     #zoneLine(state: OocTimeZoneState): string | undefined {
         // Only ever an id the source controller verified, so neither call throws.
@@ -43,16 +43,20 @@ export class OocTimeZoneLineElement extends UmbLitElement {
 
         if (!line && !warning) return nothing;
 
-        return html`
+        // One wrapper carries the gap to the editor below, so an empty line adds no space.
+        return html`<div class="zone">
             ${line ? html`<div class="line">${line}${note ? html` <span class="note">(${note})</span>` : nothing}</div>` : nothing}
             ${warning ? html`<div class="warning">${warning}</div>` : nothing}
-        `;
+        </div>`;
     }
 
     static override styles = css`
         :host {
             display: block;
             font-size: var(--uui-type-small-size);
+        }
+        .zone {
+            margin-bottom: var(--uui-size-space-3);
         }
         .line {
             color: var(--uui-color-text-alt);

@@ -43,6 +43,12 @@ export default {
 
         settingTimeZones: 'Time zones',
         settingTimeZonesDescription: 'The time zones an editor can choose from. Leave on all to offer every zone.',
+        settingTimeZone: 'Time zone',
+        settingTimeZoneDescription:
+            'The time zone these hours are in. Used when the property below is not set, is empty, or is not on the page.',
+        settingTimeZoneProperty: 'Time zone property',
+        settingTimeZonePropertyDescription:
+            'Alias of a property on the same page or block that holds the time zone - for example a Time Zone picker. Must not vary by culture.',
 
         // Holidays editor
         defaultHolidayHours: 'Default holiday hours',

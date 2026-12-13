@@ -37,7 +37,10 @@ export function offsetLabel(zone: string, now: Date = new Date()): string {
     return part.replace('GMT', 'UTC');
 }
 
-function readSetting(config: Array<{ alias: string; value: unknown }>, alias: string): string | undefined {
+/** A data type's config entries; `UmbPropertyEditorConfigCollection` is one, with `value` optional. */
+type ConfigEntries = ReadonlyArray<{ alias: string; value?: unknown }>;
+
+function readSetting(config: ConfigEntries, alias: string): string | undefined {
     const value = config.find((c) => c.alias === alias)?.value;
     if (typeof value !== 'string') return undefined;
     const trimmed = value.trim();
@@ -45,7 +48,7 @@ function readSetting(config: Array<{ alias: string; value: unknown }>, alias: st
 }
 
 /** Reads the zone settings from a data type's config, trimming strings and turning blanks into `undefined`. */
-export function readTimeZoneSettings(config: Array<{ alias: string; value: unknown }> | undefined): OocTimeZoneSettings {
+export function readTimeZoneSettings(config: ConfigEntries | undefined): OocTimeZoneSettings {
     const entries = config ?? [];
     return {
         timeZone: readSetting(entries, 'timeZone'),

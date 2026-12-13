@@ -41,6 +41,18 @@ export const manifests: Array<UmbExtensionManifest> = [
                         description: '{#openOrClosed_settingPresetHoursDescription}',
                         propertyEditorUiAlias: 'OpenOrClosed.PropertyEditorUi.PresetHours',
                     },
+                    {
+                        alias: 'timeZone',
+                        label: '#openOrClosed_settingTimeZone',
+                        description: '{#openOrClosed_settingTimeZoneDescription}',
+                        propertyEditorUiAlias: 'OpenOrClosed.PropertyEditorUi.TimeZone',
+                    },
+                    {
+                        alias: 'timeZoneProperty',
+                        label: '#openOrClosed_settingTimeZoneProperty',
+                        description: '{#openOrClosed_settingTimeZonePropertyDescription}',
+                        propertyEditorUiAlias: 'Umb.PropertyEditorUi.TextBox',
+                    },
                 ],
                 defaultData: [
                     { alias: 'time_24hr', value: true },

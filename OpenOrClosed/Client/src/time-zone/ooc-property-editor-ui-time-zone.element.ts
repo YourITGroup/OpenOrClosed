@@ -4,6 +4,7 @@ import { UmbChangeEvent } from '@umbraco-cms/backoffice/event';
 import { getClientTimeZone, getTimeZoneList } from '@umbraco-cms/backoffice/utils';
 import type { UUIComboboxElement } from '@umbraco-cms/backoffice/external/uui';
 import type { UmbPropertyEditorConfigCollection, UmbPropertyEditorUiElement } from '@umbraco-cms/backoffice/property-editor';
+import { offsetLabel } from '../shared/time-zone.js';
 
 /** What `Umb.PropertyEditorUi.TimeZonePicker` stores. */
 interface TimeZonesSetting {
@@ -18,12 +19,9 @@ interface ZoneOption {
 
 /** "UTC+10:00" for the zone as it is right now, or an empty string if the browser doesn't know the id. */
 function currentOffset(zone: string): string {
+    // A stored value is whatever was saved, so it may not be a zone at all; Intl throws on those.
     try {
-        const part = new Intl.DateTimeFormat('en', { timeZone: zone, timeZoneName: 'longOffset' })
-            .formatToParts(new Date())
-            .find((p) => p.type === 'timeZoneName')?.value;
-        // The browser says plain "GMT" for an offset of zero.
-        return part ? (part === 'GMT' ? 'UTC+00:00' : part.replace('GMT', 'UTC')) : '';
+        return offsetLabel(zone);
     } catch {
         return '';
     }
@@ -57,8 +55,22 @@ export class OocPropertyEditorUiTimeZoneElement extends UmbLitElement implements
         return getTimeZoneList();
     }
 
-    /** The options the combobox offers, with a stored zone that is no longer allowed kept so it still shows. */
+    #optionsCache?: { config: unknown; value: string | undefined; options: ZoneOption[] };
+
+    /**
+     * The options the combobox offers, with a stored zone that is no longer allowed kept so it still
+     * shows. Built once per config and value: every option needs an Intl formatter for its offset,
+     * which in `all` mode is hundreds of them, and a search keystroke re-renders.
+     */
     get _options(): ZoneOption[] {
+        const cache = this.#optionsCache;
+        if (cache && cache.config === this.config && cache.value === this.value) return cache.options;
+        const options = this.#buildOptions();
+        this.#optionsCache = { config: this.config, value: this.value, options };
+        return options;
+    }
+
+    #buildOptions(): ZoneOption[] {
         const label = (name: string, id: string) => {
             const offset = currentOffset(id);
             return offset ? `${name} (${offset})` : name;

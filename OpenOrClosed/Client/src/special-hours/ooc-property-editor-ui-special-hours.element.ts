@@ -52,10 +52,19 @@ export class OocPropertyEditorUiSpecialHoursElement extends BusinessHoursBaseEle
 
     /**
      * Set while past dates are due to be removed but the zone is still being read from the
-     * `timeZoneProperty`. Removing now, under the data type fallback's today, and again once the
-     * property's zone arrives could drop an entry the real today keeps (Review Focus 5).
+     * `timeZoneProperty`. Removing under the data type fallback's today, and then under the
+     * property's, could drop an entry the real today keeps (Review Focus 5). The removal itself is
+     * idempotent and may run again on a later re-initialise; this only stops it acting on a zone
+     * that is about to be replaced.
      */
     private _removalPending = false;
+
+    protected _updateValue() {
+        // Once the editor has edited, its value is what the workspace holds: pruning it when the
+        // zone settles afterwards would remove dates without the editor ever seeing it happen.
+        this._removalPending = false;
+        super._updateValue();
+    }
 
     protected _initializeValue() {
         if (!this.value || !Array.isArray(this.value)) {

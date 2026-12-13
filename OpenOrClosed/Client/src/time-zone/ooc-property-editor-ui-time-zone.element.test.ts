@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fire, mount, type EditorConfig } from '../test/mount.js';
 import { getClientTimeZone } from '@umbraco-cms/backoffice/utils';
 import './ooc-property-editor-ui-time-zone.element.js';
@@ -16,7 +16,22 @@ const CUSTOM: EditorConfig = {
 
 afterEach(() => {
     document.body.innerHTML = '';
+    vi.restoreAllMocks();
 });
+
+/** Counts the offset formatters built from now on: one per zone each time the options are built. */
+function countOffsetFormatters(): () => number {
+    const Original = Intl.DateTimeFormat;
+    let count = 0;
+    vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(function (
+        locales?: string | string[],
+        options?: Intl.DateTimeFormatOptions,
+    ) {
+        if (options?.timeZoneName === 'longOffset') count++;
+        return new Original(locales, options);
+    } as typeof Intl.DateTimeFormat);
+    return () => count;
+}
 
 describe('time zone editor', () => {
     it('offers only the custom zones', async () => {
@@ -82,6 +97,42 @@ describe('time zone editor', () => {
     it('does not fire a change on load', async () => {
         const { changes } = await mountEditor('Australia/Sydney', CUSTOM);
 
+        expect(changes()).toBe(0);
+    });
+
+    // In all mode that is ~400 formatters, so a search keystroke must not rebuild them.
+    it('builds the options once, not on every search keystroke', async () => {
+        const { element, $ } = await mountEditor(undefined, CUSTOM);
+        const built = countOffsetFormatters();
+        const combobox = $('uui-combobox')! as HTMLElement & { search: string };
+
+        for (const search of ['s', 'sy', 'syd']) {
+            combobox.search = search;
+            combobox.dispatchEvent(new Event('search'));
+            await element.updateComplete;
+        }
+
+        expect(built()).toBe(0);
+    });
+
+    it('rebuilds the options when the value changes', async () => {
+        const { element } = await mountEditor(undefined, CUSTOM);
+        const built = countOffsetFormatters();
+
+        element.value = 'Asia/Tokyo';
+        await element.updateComplete;
+
+        expect(built()).toBeGreaterThan(0);
+    });
+
+    it('shows an invalid stored value without an offset instead of throwing', async () => {
+        const { element, $$, changes } = await mountEditor('Not/AZone', CUSTOM);
+
+        const stored = $$('uui-combobox-list-option').find(
+            (option) => (option as HTMLElement & { value: string }).value === 'Not/AZone',
+        );
+        expect(stored?.textContent?.trim()).toMatch(/^Not\/AZone \(.*timeZoneNotAllowed\)$/);
+        expect(element.value).toBe('Not/AZone');
         expect(changes()).toBe(0);
     });
 });

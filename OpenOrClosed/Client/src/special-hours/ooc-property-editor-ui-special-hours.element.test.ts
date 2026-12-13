@@ -243,9 +243,11 @@ describe('special hours editor: time zone (#93)', () => {
     it('no zone settings, no line', async () => {
         const mounted = await mountEditor([closed(CHRISTMAS)]);
         const zoneLine = line(mounted);
-        await zoneLine?.updateComplete;
+        // Present but empty: a missing element would make the text check pass vacuously.
+        expect(zoneLine).not.toBeNull();
+        await zoneLine!.updateComplete;
 
-        expect(zoneLine?.shadowRoot?.textContent?.trim() ?? '').toBe('');
+        expect(zoneLine!.shadowRoot!.textContent!.trim()).toBe('');
     });
 
     it('zone line does not mark the value changed on load', async () => {
@@ -298,6 +300,31 @@ describe('special hours editor: time zone (#93)', () => {
         expect(dates(element.value)).toEqual([SYDNEY_TODAY]);
         expect($$('.special-day')).toHaveLength(1);
         expect(changes()).toBe(0);
+    });
+
+    it('removeOldDates is dropped once the editor edits before the zone settles', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(NOW);
+        const removal = spyOnRemoval();
+        // No dataset yet, so the zone property cannot settle and the removal stays pending.
+        const parent = document.createElement('div');
+        document.body.appendChild(parent);
+        const { element, $, changes } = await mount<OocPropertyEditorUiSpecialHoursElement>(TAG, {
+            value: [closed('2026-12-12'), closed(SYDNEY_TODAY)],
+            config: { timeZoneProperty: 'timeZone' },
+            parent,
+        });
+
+        await fire(element, $('uui-button[label="Add special date"]')!, 'click');
+        expect(changes()).toBe(1);
+
+        provideFakeDataset(parent, { timeZone: { value: 'Australia/Sydney' } });
+        await vi.waitFor(() => expect(element['_zoneState' as never]).toMatchObject({ settled: true }));
+        await element.updateComplete;
+
+        // The edited value is what the workspace holds; pruning it now would drop 12 Dec unseen.
+        expect(removal).not.toHaveBeenCalled();
+        expect(dates(element.value)).toEqual(['2026-12-12', SYDNEY_TODAY, null]);
     });
 
     it('removeOldDates does not act on the data type fallback while the property zone is read', async () => {

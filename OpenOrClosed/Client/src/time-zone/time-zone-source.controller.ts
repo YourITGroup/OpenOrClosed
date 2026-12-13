@@ -20,7 +20,8 @@ export interface OocTimeZoneState {
      * True once this is the final answer for the current settings: no `timeZoneProperty` is
      * configured, the property turned out to be missing or culture-variant, or its value has
      * arrived. Until then `zone` is the data type fallback shown while the property is read, so
-     * anything that acts on "today" once (Special Hours removing past dates) must wait for this.
+     * anything that acts on "today" while loading (Special Hours removing past dates) must wait for
+     * this rather than act on the fallback and then again on the real zone.
      */
     settled: boolean;
 }

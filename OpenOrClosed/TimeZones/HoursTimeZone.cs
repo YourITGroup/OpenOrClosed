@@ -8,7 +8,10 @@ using PreValues = OpenOrClosed.Core.Constants.PropertyEditors.PreValues;
 
 namespace OpenOrClosed.Core.TimeZones;
 
-/// <summary>A configured time zone: the id exactly as configured (trimmed), and the zone it resolved to.</summary>
+/// <summary>
+/// A configured time zone: the id as configured (trimmed), or its IANA id when a Windows id was configured,
+/// and the zone it resolved to.
+/// </summary>
 internal sealed record ResolvedTimeZone(string Id, TimeZoneInfo Zone);
 
 /// <summary>Works out which time zone, if any, a hours property is expressed in.</summary>
@@ -72,7 +75,12 @@ internal static class HoursTimeZone
         // name such as "Europe" on Linux and macOS, where it is a directory under zoneinfo.
         if (TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone))
         {
-            return new ResolvedTimeZone(id, zone);
+            // A Windows id is emitted as its IANA id: the browser, and most consumers, only know those.
+            var ianaId = zone.HasIanaId || !TimeZoneInfo.TryConvertWindowsIdToIanaId(zone.Id, out var converted)
+                ? id
+                : converted;
+
+            return new ResolvedTimeZone(ianaId, zone);
         }
 
         if (Reported.TryAdd(id, true))

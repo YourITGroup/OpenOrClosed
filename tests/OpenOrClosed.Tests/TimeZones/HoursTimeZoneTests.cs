@@ -79,8 +79,20 @@ public class HoursTimeZoneTests
 
         var resolved = HoursTimeZone.Resolve(owner, PropertyType(null));
 
-        resolved!.Id.Should().Be("AUS Eastern Standard Time");
-        resolved.Zone.Should().NotBeNull();
+        resolved!.Zone.Should().NotBeNull();
+    }
+
+    // The browser only knows IANA ids, so the output names the zone the way the editor does.
+    [Fact]
+    public void Find_WindowsId_EmitsTheIanaId()
+    {
+        HoursTimeZone.Find("AUS Eastern Standard Time")!.Id.Should().Be("Australia/Sydney");
+    }
+
+    [Fact]
+    public void Find_IanaId_KeepsItAsConfigured()
+    {
+        HoursTimeZone.Find(" Europe/London ")!.Id.Should().Be("Europe/London");
     }
 
     [Fact]

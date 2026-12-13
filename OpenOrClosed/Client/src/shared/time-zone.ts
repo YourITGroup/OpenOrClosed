@@ -19,8 +19,12 @@ export function todayIn(zone?: string, now: Date = new Date()): string {
     return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
-/** Whether this runtime recognises `zone` as an IANA time zone id. */
+/**
+ * Whether this runtime recognises `zone` as an IANA time zone id. Intl also accepts offsets such as
+ * `+10:00`, which the server's `TimeZoneInfo` does not, so those are refused to keep the two agreeing.
+ */
 export function isKnownZone(zone: string): boolean {
+    if (/^[+\-\u2212]/.test(zone.trim())) return false;
     try {
         new Intl.DateTimeFormat('en', { timeZone: zone });
         return true;

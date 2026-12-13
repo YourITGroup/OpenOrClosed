@@ -36,6 +36,13 @@ describe('isKnownZone', () => {
         expect(isKnownZone('Europe/London')).toBe(true);
         expect(isKnownZone('Sydney')).toBe(false);
     });
+
+    // The server's TimeZoneInfo cannot resolve an offset, so the editor must not show one as applied.
+    it('rejects offset-form ids', () => {
+        expect(isKnownZone('+10:00')).toBe(false);
+        expect(isKnownZone('-05:00')).toBe(false);
+        expect(isKnownZone('+0530')).toBe(false);
+    });
 });
 
 describe('offsetLabel', () => {

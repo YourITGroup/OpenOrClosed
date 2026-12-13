@@ -214,6 +214,45 @@ describe('zone line', () => {
         ]);
     });
 
+    it('an empty property with no data type zone means no zone and renders nothing', async () => {
+        const { host } = await mountLine({ timeZoneProperty: 'timeZone' }, { timeZone: { value: '' } });
+
+        await vi.waitFor(() => expect(host.zoneState.note).toBe('empty'));
+        expect(host.zoneState).toMatchObject({ source: 'none', settled: true });
+        expect(host.zoneState.zone).toBeUndefined();
+        expect(await text(host)).toBe('');
+    });
+
+    it('moves to a new zone property and stops following the old one', async () => {
+        const { host, dataset } = await mountLine(
+            { timeZone: 'Asia/Tokyo', timeZoneProperty: 'a' },
+            { a: { value: 'Australia/Sydney' }, b: { value: 'Europe/London' } },
+        );
+        await vi.waitFor(() => expect(host.zoneState.zone).toBe('Australia/Sydney'));
+
+        host.controller.setSettings({ timeZone: 'Asia/Tokyo', timeZoneProperty: 'b' });
+        await vi.waitFor(() => expect(host.zoneState).toMatchObject({ zone: 'Europe/London', propertyLabel: 'b' }));
+
+        dataset!.set('a', 'America/New_York');
+        await text(host);
+        expect(host.zoneState).toMatchObject({ zone: 'Europe/London', source: 'property', propertyLabel: 'b' });
+    });
+
+    it('returns to the data type zone when the zone property is cleared', async () => {
+        const { host, dataset } = await mountLine(
+            { timeZone: 'Asia/Tokyo', timeZoneProperty: 'a' },
+            { a: { value: 'Australia/Sydney' } },
+        );
+        await vi.waitFor(() => expect(host.zoneState.zone).toBe('Australia/Sydney'));
+
+        host.controller.setSettings({ timeZone: 'Asia/Tokyo' });
+        await vi.waitFor(() => expect(host.zoneState).toEqual({ zone: 'Asia/Tokyo', source: 'dataType', settled: true }));
+
+        dataset!.set('a', 'America/New_York');
+        await text(host);
+        expect(host.zoneState).toEqual({ zone: 'Asia/Tokyo', source: 'dataType', settled: true });
+    });
+
     it('an invalid data type zone means no zone', async () => {
         const { host } = await mountLine({ timeZone: 'Not/AZone' }, {});
 

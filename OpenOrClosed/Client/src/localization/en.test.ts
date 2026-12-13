@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { describe, expect, it } from 'vitest';
 import en from './en.js';
 import type { HolidayError } from '../holidays/holiday.js';
@@ -116,5 +117,39 @@ describe('manifest localisation references', () => {
             const key = reference.replace(/^\{?#openOrClosed_/, '').replace(/\}$/, '');
             expect(dictionary, `manifest references ${reference}`).toHaveProperty(key);
         }
+    });
+});
+
+/**
+ * Every source file's text, read through vite rather than node's fs: tsconfig limits the ambient
+ * types, and vite's client types are what declare import.meta.glob.
+ */
+const SOURCES = import.meta.glob<string>(['../**/*.ts', '!../**/*.test.ts', '!../test/**'], {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+});
+
+// A key built at runtime (openOrClosed_error${...}) is skipped: the lookahead refuses a match that a
+// template placeholder continues. Those are covered by the error code cases above.
+const KEY_REFERENCE = /openOrClosed_([A-Za-z0-9]+)(?![A-Za-z0-9$])/g;
+
+const references = Object.entries(SOURCES).flatMap(([file, text]) =>
+    [...text.matchAll(KEY_REFERENCE)].map(([, key]) => ({ file, key })),
+);
+
+describe('source localisation references', () => {
+    it('finds the references', () => {
+        // Guards the case below: reading no files, or matching nothing, would pass vacuously.
+        expect(Object.keys(SOURCES).length).toBeGreaterThan(20);
+        expect(new Set(references.map((reference) => reference.key)).size).toBeGreaterThan(50);
+    });
+
+    it('references only keys the dictionary defines', () => {
+        const missing = references
+            .filter(({ key }) => !(key in dictionary))
+            .map(({ file, key }) => `${file}: openOrClosed_${key}`);
+
+        expect(missing).toEqual([]);
     });
 });

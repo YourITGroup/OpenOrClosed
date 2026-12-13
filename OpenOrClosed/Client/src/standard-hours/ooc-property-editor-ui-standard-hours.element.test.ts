@@ -268,9 +268,11 @@ describe('standard hours editor: time zone (#93)', () => {
     it('no zone settings, no line', async () => {
         const mounted = await mountEditor(week());
         const zoneLine = line(mounted);
-        await (zoneLine as unknown as { updateComplete?: Promise<unknown> } | null)?.updateComplete;
+        // Present but empty: a missing element would make the text check pass vacuously.
+        expect(zoneLine).not.toBeNull();
+        await (zoneLine as unknown as { updateComplete: Promise<unknown> }).updateComplete;
 
-        expect(zoneLine?.shadowRoot?.textContent?.trim() ?? '').toBe('');
+        expect(zoneLine!.shadowRoot!.textContent!.trim()).toBe('');
     });
 
     it('zone line does not mark the value changed on load', async () => {

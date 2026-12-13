@@ -37,9 +37,11 @@ describe('holidays editor: time zone (#93)', () => {
     it('no zone settings, no line', async () => {
         const { $ } = await mountEditor({ defaultHours: [], holidays: [] });
         const line = $<ZoneLine>('ooc-time-zone-line');
-        await line?.updateComplete;
+        // Present but empty: a missing element would make the text check pass vacuously.
+        expect(line).not.toBeNull();
+        await line!.updateComplete;
 
-        expect(line?.shadowRoot?.textContent?.trim() ?? '').toBe('');
+        expect(line!.shadowRoot!.textContent!.trim()).toBe('');
     });
 
     it('zone line does not mark the value changed on load', async () => {

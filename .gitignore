@@ -387,3 +387,6 @@ OpenOrClosed.TestSite/umbraco-package-schema.json
 
 # Superpowers brainstorming session files
 .superpowers/
+
+# Root build output
+/build-out/

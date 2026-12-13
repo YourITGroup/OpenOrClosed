@@ -13,6 +13,7 @@
     <File Path=".github/workflows/release.yml" />
   </Folder>
   <Project Path="OpenOrClosed/OpenOrClosed.csproj" />
+  <Project Path="OpenOrClosed/OpenOrClosed.V17.csproj" />
   <!-- <Project Path="OpenOrClosed.Core/OpenOrClosed.Core.csproj" /> -->
   <Project Path="OpenOrClosed.TestSite/OpenOrClosed.TestSite.csproj" />
   <Project Path="tests/OpenOrClosed.Tests/OpenOrClosed.Tests.csproj" />

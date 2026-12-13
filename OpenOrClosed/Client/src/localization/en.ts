@@ -14,6 +14,15 @@ export default {
         timeZoneLabel: 'Time Zone',
         timeZoneNotAllowed: 'not allowed',
 
+        // Zone line above an hours editor
+        timeZoneLine: (zone: string, offset: string, property: string) => `Times are in ${zone} (${offset}) · from "${property}"`,
+        timeZoneLineDataType: (zone: string, offset: string) => `Times are in ${zone} (${offset}) · from data type`,
+        timeZoneNoteEmpty: (property: string) => `"${property}" is empty`,
+        timeZoneNoteMissing: (property: string) => `"${property}" isn't on this element`,
+        timeZoneNoteInvalid: (property: string) => `"${property}" isn't a recognised time zone`,
+        timeZoneWarningMissing: (property: string) => `No property "${property}" here, and no data type time zone to fall back on`,
+        timeZoneWarningVariant: (property: string) => `"${property}" varies by culture - make it invariant`,
+
         // Data type settings
         settingTimeFormat: 'Time Format',
         settingTimeFormatDescription: '12/24 hour clock',

@@ -19,6 +19,15 @@ Adds Property Editors to manage standard and special (read holiday) opening/clos
 
 The OpenOrClosed nuget package can be used in Core projects to add support for ModelsBuilder generated Content Models.
 
+## Umbraco versions
+
+| Umbraco | Package version |
+| -- | -- |
+| 17, 18 | `17.x` |
+| 19 | `19.x` |
+
+One codebase builds both flavours; see [Supporting Umbraco 17, 18 and 19](docs/multi-version-support.md).
+
 ## Property Editors
 
 ### Standard Business Hours
@@ -344,6 +353,12 @@ const open = hours.some(h =>
 location's clock, for display.
 
 ## Change Log
+
+### Version 19.0.0
+
+* Supports **Umbraco 19** on `net11.0`. Umbraco 19 sites install `19.x`; Umbraco 17 and 18 sites stay
+  on `17.x`. See [Umbraco versions](#umbraco-versions).
+* Includes everything in the 17.5.0 and 17.4.1 entries below, which have not shipped for 17 and 18 yet.
 
 ### Version 17.5.0
 

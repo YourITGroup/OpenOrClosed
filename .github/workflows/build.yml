@@ -10,43 +10,54 @@ on:
 
 env:
   CLIENT_PROJECT: OpenOrClosed/Client
-  PLUGIN_PROJECT: OpenOrClosed/OpenOrClosed.csproj
-  TEST_PROJECT: tests/OpenOrClosed.Tests/OpenOrClosed.Tests.csproj
   OUTPUT_PATH: ./build-out/
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    
+
     strategy:
+      fail-fast: false
       matrix:
-        dotnet-version: ['10.x']
+        # The package ships one flavour per supported Umbraco major, built from the same commit.
+        umbraco-major: ['17', '19']
 
     steps:
     - name: Checkout repository
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
 
     - name: Fetch all history for all tags and branches
       run: git fetch --prune --unshallow
-      
-    - name: Setup .NET Core SDK ${{ matrix.dotnet-version }}
-      uses: actions/setup-dotnet@v4
+
+    # Umbraco 17 builds on .NET 10, Umbraco 19 on .NET 11. Every leg gets both SDKs, which
+    # keeps the legs identical and lets the 19 leg run the tests against both flavours.
+    - name: Setup .NET SDKs
+      uses: actions/setup-dotnet@v6
       with:
-        dotnet-version: ${{ matrix.dotnet-version }}
-  
+        dotnet-version: |
+          10.x
+          11.x
+
     - name: Setup Node
-      uses: actions/setup-node@v4
+      uses: actions/setup-node@v7
       with:
         node-version-file: '${{env.CLIENT_PROJECT}}/package.json'
         cache: 'npm'
         cache-dependency-path: '${{env.CLIENT_PROJECT}}/package-lock.json'
 
+    # build.proj owns the major-to-project mapping, so ask it rather than repeating it here.
     - name: Get Release Version
       id: package_version
-      uses: KageKirin/get-csproj-version@v1
-      with:
-        file: ${{ env.PLUGIN_PROJECT }}
-        regex: ^(?<major>0|[1-9]\d*)\.(?<minor>0|[1-9]\d*)\.(?<patch>0|[1-9]\d*)(?:-(?<prerelease>(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+(?<buildmetadata>[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$
+      run: |
+        version=$(dotnet msbuild build.proj -t:PrintVersion \
+          -p:UmbracoMajors=${{ matrix.umbraco-major }} \
+          -nologo -verbosity:minimal | tr -d '[:space:]')
+        if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+          echo "::error::'$version' for the Umbraco ${{ matrix.umbraco-major }} flavour is not a semantic version"
+          exit 1
+        fi
+        echo "Umbraco ${{ matrix.umbraco-major }} flavour is version $version"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
 
     - name: Check Version v${{ steps.package_version.outputs.version }} Pre-Release state
       id: check_prerelease
@@ -59,51 +70,32 @@ jobs:
             echo "prerelease=false" >> $GITHUB_OUTPUT
         fi
 
+    # The backoffice client bundle is shared by both flavours, so test it once.
     - name: Install Node dependencies
+      if: matrix.umbraco-major == '17'
       run: npm ci
-      working-directory: ${{env.CLIENT_PROJECT}}
-
-    - name: Build Client
-      run: npm run build
-      working-directory: ${{env.CLIENT_PROJECT}}
+      working-directory: ${{ env.CLIENT_PROJECT }}
 
     - name: Test Client
+      if: matrix.umbraco-major == '17'
       run: npm test
-      working-directory: ${{env.CLIENT_PROJECT}}
-  
-    - name: Build
-      run: dotnet build ${{ env.PLUGIN_PROJECT }} --configuration Release
+      working-directory: ${{ env.CLIENT_PROJECT }}
 
-    - name: Test
-      run: dotnet test ${{ env.TEST_PROJECT }} --configuration Release
+    # build.sh is the single source of truth for how this package is built: it builds the
+    # backoffice client bundle, then builds and packs the selected Umbraco flavour.
+    - name: Build and pack
+      run: ./build.sh --major ${{ matrix.umbraco-major }} --configuration Release --output ${{ env.OUTPUT_PATH }}
 
-    - name: Create the package
-      run: dotnet pack ${{ env.PLUGIN_PROJECT }} --no-build --no-restore --configuration Release -o ${{ env.OUTPUT_PATH }}
-      
-    # - name: Publish to NuGet
-    #   if: github.event_name == 'release'
-    #   working-directory: ${{ env.OUTPUT_PATH }}
-    #   run: dotnet nuget push *.nupkg -s https://api.nuget.org/v3/index.json --skip-duplicate --api-key ${{ secrets.NUGET_API_KEY }}
+    # The unit tests run once, against Umbraco 19 (net11.0) and Umbraco 17 (net10.0). They are two
+    # projects because NuGet keys project references by PackageId and both flavours share one.
+    - name: Test package
+      if: matrix.umbraco-major == '19'
+      run: |
+        dotnet test tests/OpenOrClosed.Tests -c Release
+        dotnet test tests/OpenOrClosed.Tests.V17 -c Release
 
-    # - uses: avakar/tag-and-release@v1
-    #   if: github.event_name == 'release'
-    #   name: Create Release Tag v${{ steps.package_version.outputs.version }}
-    #   id: release
-    #   with:
-    #     tag_name: v${{ steps.package_version.outputs.version }}
-    #     prerelease: ${{ steps.check_prerelease.outputs.prerelease }}
-    #   env:
-    #     GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        
-    # - name: Release information for v${{ steps.package_version.outputs.version }}
-    #   if: github.event_name == 'release'
-    #   run: |
-    #     echo Release Id: ${{ steps.release.outputs.id }}
-    #     echo Upload URL: ${{ steps.release.outputs.upload_url }}
-    #     echo Release URL: ${{ steps.release.outputs.html_url }}
-
-    # - name: Upload artifacts
-    #   uses: actions/upload-artifact@v4
-    #   with:
-    #     name: nuget
-    #     path: ${{ env.OUTPUT_PATH }}/
+    - name: Upload artifacts
+      uses: actions/upload-artifact@v7
+      with:
+        name: nuget-umbraco${{ matrix.umbraco-major }}
+        path: ${{ env.OUTPUT_PATH }}/

@@ -1,0 +1,24 @@
+<!--
+  Runs the tests in OpenOrClosed.Tests against the Umbraco 17 flavour (net10.0). The test
+  sources live there and are compiled here by link; add new tests in OpenOrClosed.Tests.
+  The 17 flavour covers Umbraco 17 and 18.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+
+  <Import Project="..\OpenOrClosed.Tests\OpenOrClosed.Tests.props" />
+
+  <ItemGroup>
+    <Compile Include="..\OpenOrClosed.Tests\**\*.cs"
+             Exclude="..\OpenOrClosed.Tests\obj\**;..\OpenOrClosed.Tests\bin\**"
+             Link="%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\OpenOrClosed\OpenOrClosed.V17.csproj" />
+  </ItemGroup>
+
+</Project>

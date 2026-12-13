@@ -1,76 +1,28 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Razor">
+<!--
+  The Umbraco 19 flavour. Everything shared lives in OpenOrClosed.props.
 
-	<PropertyGroup>
-		<TargetFramework>net10.0</TargetFramework>
-		<Nullable>enable</Nullable>
-		<ImplicitUsings>enable</ImplicitUsings>
-		<AddRazorSupportForMvc>true</AddRazorSupportForMvc>
-		<StaticWebAssetBasePath>/</StaticWebAssetBasePath>
-		<EnableDefaultContentItems>true</EnableDefaultContentItems>
-	</PropertyGroup>
+  Deliberately in the same directory as the other flavour: static web asset discovery
+  is hardcoded to $(MSBuildProjectDirectory)\wwwroot, so a project in its own folder with
+  linked source would ship no App_Plugins assets. Directory.Build.props keeps each
+  project's obj/ and bin/ apart.
 
-	<!-- NuGet package metadata -->
-	<PropertyGroup>
-		<Version>17.4.0</Version>
-		<Description>
-			Open or Closed - Yet another Business Hours package!
+  See docs/multi-version-support.md.
+-->
+<Project Sdk="Microsoft.NET.Sdk.Razor">
 
-			Property Editors:
+  <Import Project="OpenOrClosed.props" />
 
-			Standard Business Hours:
-			Monday through to Sunday and optionally Bank Holidays, set each day Open or Closed with
-			multiple ranges of times. Each time range can be flagged with "By Appointment".
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <UmbracoCmsVersion>[19.0.0,20.0.0)</UmbracoCmsVersion>
+    <Version>19.0.0</Version>
+    <Product>OpenOrClosed for Umbraco 19</Product>
+    <PackageReleaseNotes>Targeting Umbraco 19</PackageReleaseNotes>
+    <DefineConstants>$(DefineConstants);UMBRACO_19</DefineConstants>
+  </PropertyGroup>
 
-			Special Business Hours:
-			Adds the ability to specify specific dates, with the same set of features for Standard
-			Business Hours.
-		</Description>
-		<Company>Your IT Group</Company>
-		<Product>OpenOrClosed for Umbraco 17</Product>
-		<Authors>Robert Foster-Williams</Authors>
-		<Copyright>Copyright © 2022 - $([System.DateTime]::Now.Year) © $(Company)</Copyright>
-		<PackageLicenseExpression>MIT</PackageLicenseExpression>
-		<PackageProjectUrl>https://github.com/umbraco-community/OpenOrClosed</PackageProjectUrl>
-		<PackageIcon>OpenOrClosed_logo.png</PackageIcon>
-		<PackageIconUrl>
-			https://raw.githubusercontent.com/umbraco-community/OpenOrClosed/master/GithubFiles/Logo/OpenOrClosed_logo.png</PackageIconUrl>
-		<RepositoryUrl>https://github.com/umbraco-community/OpenOrClosed</RepositoryUrl>
-		<RepositoryType>git</RepositoryType>
-		<PackageTags>umbraco umbraco-marketplace Business Hours</PackageTags>
-		<PackageRequireLicenseAcceptance>False</PackageRequireLicenseAcceptance>
-		<PackageReleaseNotes>Targeting Umbraco 17 and 18</PackageReleaseNotes>
-		<PackageReadmeFile>README.nuget.md</PackageReadmeFile>
-		<IncludeSymbols>true</IncludeSymbols>
-		<SymbolPackageFormat>snupkg</SymbolPackageFormat>
-	</PropertyGroup>
-
-	<ItemGroup>
-		<PackageReference Include="Umbraco.Cms.Web.Website" Version="[17.0.0,19)" />
-	</ItemGroup>
-
-	<ItemGroup>
-		<!-- The date-anchoring helpers take an explicit "today" so they can be tested deterministically -->
-		<InternalsVisibleTo Include="OpenOrClosed.Tests" />
-	</ItemGroup>
-
-	<ItemGroup>
-		<!-- Don't include the Client folder as part of packaging nuget build -->
-		<Content Remove="Client\**" />
-
-		<!-- However make the Umbraco-package.json included for dotnet pack or nuget package and
-		visible to the solution -->
-		<None Include="Client\public\umbraco-package.json" Pack="false" />
-	</ItemGroup>
-
-	<ItemGroup>
-		<None Include="..\GithubFiles\Logo\OpenOrClosed_logo.png">
-			<Pack>True</Pack>
-			<PackagePath></PackagePath>
-		</None>
-		<None Include="..\README.nuget.md">
-			<Pack>True</Pack>
-			<PackagePath></PackagePath>
-		</None>
-	</ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Umbraco.Cms.Web.Website" Version="$(UmbracoCmsVersion)" />
+  </ItemGroup>
 
 </Project>

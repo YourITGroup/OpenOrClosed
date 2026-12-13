@@ -1,0 +1,28 @@
+<!--
+  The Umbraco 17 (and 18) flavour. Everything shared lives in OpenOrClosed.props.
+
+  Deliberately in the same directory as the other flavour: static web asset discovery
+  is hardcoded to $(MSBuildProjectDirectory)\wwwroot, so a project in its own folder with
+  linked source would ship no App_Plugins assets. Directory.Build.props keeps each
+  project's obj/ and bin/ apart.
+
+  See docs/multi-version-support.md.
+-->
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <Import Project="OpenOrClosed.props" />
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <UmbracoCmsVersion>[17.0.0,19)</UmbracoCmsVersion>
+    <Version>17.5.0</Version>
+    <Product>OpenOrClosed for Umbraco 17</Product>
+    <PackageReleaseNotes>Targeting Umbraco 17 and 18</PackageReleaseNotes>
+    <DefineConstants>$(DefineConstants);UMBRACO_17</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Umbraco.Cms.Web.Website" Version="$(UmbracoCmsVersion)" />
+  </ItemGroup>
+
+</Project>

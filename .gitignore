@@ -383,7 +383,12 @@ FodyWeavers.xsd
 /OpenOrClosed/wwwroot/App_Plugins
 OpenOrClosed.TestSite/appsettings-schema.*
 OpenOrClosed.TestSite/umbraco-package-schema.json
+OpenOrClosed.TestSite.V19/appsettings-schema.*
+OpenOrClosed.TestSite.V19/umbraco-package-schema.json
 *.csproj.lscache
 
 # Superpowers brainstorming session files
 .superpowers/
+
+# Root build output
+/build-out/

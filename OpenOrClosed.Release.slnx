@@ -14,4 +14,5 @@
   </Folder>
   <!-- <Project Path="OpenOrClosed.Core/OpenOrClosed.Core.csproj" /> -->
   <Project Path="OpenOrClosed/OpenOrClosed.csproj" />
+  <Project Path="OpenOrClosed/OpenOrClosed.V17.csproj" />
 </Solution>

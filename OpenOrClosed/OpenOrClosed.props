@@ -1,0 +1,82 @@
+<!--
+  Shared definition of the OpenOrClosed package, imported by one project file per supported
+  Umbraco flavour. Each of those sets only what actually differs: the target framework, the
+  Umbraco dependency range, the package version and release notes, and the compilation symbol.
+
+  See docs/multi-version-support.md for why there is a project file per flavour rather than
+  a single project driven by a property.
+-->
+<Project>
+
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AddRazorSupportForMvc>true</AddRazorSupportForMvc>
+    <StaticWebAssetBasePath>/</StaticWebAssetBasePath>
+    <EnableDefaultContentItems>true</EnableDefaultContentItems>
+
+    <!-- Every flavour produces the same assembly and package identity; only the version
+         stream differs. The file name of the project must not leak into either. -->
+    <AssemblyName>OpenOrClosed</AssemblyName>
+    <RootNamespace>OpenOrClosed</RootNamespace>
+    <PackageId>OpenOrClosed</PackageId>
+  </PropertyGroup>
+
+  <!-- NuGet package metadata -->
+  <PropertyGroup>
+    <Description>
+			Open or Closed - Yet another Business Hours package!
+
+			Property Editors:
+
+			Standard Business Hours:
+			Monday through to Sunday and optionally Bank Holidays, set each day Open or Closed with
+			multiple ranges of times. Each time range can be flagged with "By Appointment".
+
+			Special Business Hours:
+			Adds the ability to specify specific dates, with the same set of features for Standard
+			Business Hours.
+    </Description>
+    <Company>Your IT Group</Company>
+    <Authors>Robert Foster-Williams</Authors>
+    <Copyright>Copyright © 2022 - $([System.DateTime]::Now.Year) © $(Company)</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/umbraco-community/OpenOrClosed</PackageProjectUrl>
+    <PackageIcon>OpenOrClosed_logo.png</PackageIcon>
+    <PackageIconUrl>
+      https://raw.githubusercontent.com/umbraco-community/OpenOrClosed/master/GithubFiles/Logo/OpenOrClosed_logo.png</PackageIconUrl>
+    <RepositoryUrl>https://github.com/umbraco-community/OpenOrClosed</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>umbraco umbraco-marketplace Business Hours</PackageTags>
+    <PackageRequireLicenseAcceptance>False</PackageRequireLicenseAcceptance>
+    <PackageReadmeFile>README.nuget.md</PackageReadmeFile>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The date-anchoring helpers take an explicit "today" so they can be tested deterministically -->
+    <InternalsVisibleTo Include="OpenOrClosed.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Don't include the Client folder as part of packaging nuget build -->
+    <Content Remove="Client\**" />
+
+    <!-- However make the Umbraco-package.json included for dotnet pack or nuget package and
+    visible to the solution -->
+    <None Include="Client\public\umbraco-package.json" Pack="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\GithubFiles\Logo\OpenOrClosed_logo.png">
+      <Pack>True</Pack>
+      <PackagePath></PackagePath>
+    </None>
+    <None Include="..\README.nuget.md">
+      <Pack>True</Pack>
+      <PackagePath></PackagePath>
+    </None>
+  </ItemGroup>
+
+</Project>

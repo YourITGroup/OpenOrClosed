@@ -2,6 +2,15 @@
 
 These scripts create test data in the local test site through the Management API. They sign in as the unattended admin user, using the credentials in `appsettings.Development.json`. They need Python 3 and nothing else.
 
+## Seeding the Umbraco 19 site
+
+The scripts target `OpenOrClosed.TestSite` (Umbraco 18) by default. Set `OOC_TESTSITE` to the site directory name to seed the Umbraco 19 site instead. It listens on `https://localhost:44379`, which the script reads from the site's `launchSettings.json`; `OOC_TESTSITE_URL` overrides it. Umbraco 19 signs the back office in with a cookie rather than a bearer token; `auth.py` detects that and uses the cookie session. On first run Umbraco 19 also writes a generated `Imaging:HMACSecretKey` into the V19 site's `appsettings.json`; it is a local secret, so don't commit it (`git checkout -- OpenOrClosed.TestSite.V19/appsettings.json`).
+
+```bash
+dotnet run --project OpenOrClosed.TestSite.V19 --launch-profile "Umbraco.Web.UI"
+OOC_TESTSITE=OpenOrClosed.TestSite.V19 python3 -B OpenOrClosed.TestSite/seed/seed_time_zones.py
+```
+
 ## Time zones (#93)
 
 1. Start the site:

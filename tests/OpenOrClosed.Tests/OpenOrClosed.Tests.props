@@ -1,0 +1,27 @@
+<!--
+  Shared by the test projects, one per package flavour that has its own target framework.
+  NuGet keys project references by PackageId, and every flavour is OpenOrClosed, so one
+  test project cannot restore against two flavours: see docs/multi-version-support.md.
+-->
+<Project>
+
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+
+    <!-- Both test projects build the same assembly, which the package's InternalsVisibleTo names. -->
+    <AssemblyName>OpenOrClosed.Tests</AssemblyName>
+    <RootNamespace>OpenOrClosed.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageReference Include="FluentAssertions" Version="6.12.2" />
+    <PackageReference Include="NSubstitute" Version="5.3.0" />
+  </ItemGroup>
+
+</Project>

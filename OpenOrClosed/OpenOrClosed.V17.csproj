@@ -15,7 +15,7 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <UmbracoCmsVersion>[17.0.0,19)</UmbracoCmsVersion>
-    <Version>17.4.0</Version>
+    <Version>17.5.0</Version>
     <Product>OpenOrClosed for Umbraco 17</Product>
     <PackageReleaseNotes>Targeting Umbraco 17 and 18</PackageReleaseNotes>
     <DefineConstants>$(DefineConstants);UMBRACO_17</DefineConstants>

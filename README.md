@@ -358,7 +358,7 @@ location's clock, for display.
 
 * Supports **Umbraco 19** on `net11.0`. Umbraco 19 sites install `19.x`; Umbraco 17 and 18 sites stay
   on `17.x`. See [Umbraco versions](#umbraco-versions).
-* Includes everything in the 17.5.0 and 17.4.1 entries below, which have not shipped for 17 and 18 yet.
+* Includes everything in the 17.5.0 entry below, which is released for Umbraco 17 and 18 at the same time.
 
 ### Version 17.5.0
 
@@ -370,6 +370,7 @@ location's clock, for display.
   `OpeningHoursToday` and `StartOf` / `EndOf`. See [Time zones](#time-zones). Off unless configured.
   **Turning a zone on changes Standard Hours' `opensAt` / `closesAt`: they lose the server's offset
   and become the location's wall-clock time, with the instant in `opensAtOffset` / `closesAtOffset`.**
+* Includes the 17.4.1 fixes below, which were not released on their own.
 
 ### Version 17.4.1
 

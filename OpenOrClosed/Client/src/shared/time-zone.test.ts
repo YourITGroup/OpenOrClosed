@@ -21,7 +21,16 @@ describe('todayIn', () => {
     // A locale's date pattern is CLDR data and has changed between ICU releases (en-CA among them),
     // so the key must be assembled from the parts rather than taken from a formatted string.
     it("does not depend on the locale's date pattern", () => {
-        const spy = vi.spyOn(Intl.DateTimeFormat.prototype, 'format', 'get').mockReturnValue(() => '12/14/2026');
+        const Original = Intl.DateTimeFormat;
+        const spy = vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(function (
+            locales?: string | string[],
+            options?: Intl.DateTimeFormatOptions,
+        ) {
+            // A pattern the key must not be read from; formatToParts stays real.
+            const formatter = new Original(locales, options);
+            Object.defineProperty(formatter, 'format', { value: () => '12/14/2026' });
+            return formatter;
+        } as typeof Intl.DateTimeFormat);
         try {
             expect(todayIn('Australia/Sydney', new Date('2026-12-13T21:30:00Z'))).toBe('2026-12-14');
             expect(todayIn(undefined, new Date('2026-03-05T12:00:00Z'))).toMatch(/^2026-03-0[45]$/);

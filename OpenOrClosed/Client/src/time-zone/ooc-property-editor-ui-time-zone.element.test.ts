@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { fire, mount, type EditorConfig } from '../test/mount.js';
+import { getClientTimeZone } from '@umbraco-cms/backoffice/utils';
 import './ooc-property-editor-ui-time-zone.element.js';
 import type { OocPropertyEditorUiTimeZoneElement } from './ooc-property-editor-ui-time-zone.element.js';
 
@@ -37,9 +38,17 @@ describe('time zone editor', () => {
     });
 
     it('offers only the browser zone in local mode', async () => {
-        const { $$ } = await mountEditor(undefined, { timeZones: { mode: 'local', timeZones: [] } });
+        const { element, $, $$, changes } = await mountEditor(undefined, { timeZones: { mode: 'local', timeZones: [] } });
+        const clientZone = getClientTimeZone().value;
 
         expect($$('uui-combobox-list-option')).toHaveLength(1);
+        // A single option must still be selectable, or an empty editor could never be filled.
+        expect($('uui-combobox')!.hasAttribute('readonly')).toBe(false);
+
+        await fire(element, $('uui-combobox')!, 'change', clientZone);
+
+        expect(element.value).toBe(clientZone);
+        expect(changes()).toBe(1);
     });
 
     it('labels each zone with its current offset', async () => {

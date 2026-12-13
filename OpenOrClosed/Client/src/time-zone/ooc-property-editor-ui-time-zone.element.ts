@@ -95,8 +95,7 @@ export class OocPropertyEditorUiTimeZoneElement extends UmbLitElement implements
                 pristine
                 .value=${this.value ?? ''}
                 @search=${this.#onSearch}
-                @change=${this.#onChange}
-                ?readonly=${this._options.length === 1}>
+                @change=${this.#onChange}>
                 <uui-combobox-list>
                     ${repeat(
                         options,

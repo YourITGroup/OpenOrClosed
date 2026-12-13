@@ -23,9 +23,38 @@ One codebase builds both flavours; see [Supporting Umbraco 17, 18 and 19](https:
 
 Monday through to Sunday and optionally Bank Holidays, set each day Open or Closed with multiple ranges of times time.  Each time range can be flagged with "By Appointment".
 
+![Standard Business Hours: Monday closed, Tuesday with a by-appointment evening, Wednesday with a dinner shift](https://raw.githubusercontent.com/umbraco-community/OpenOrClosed/master/GithubFiles/Screenshots/standard-hours.png)
+
 ### Special Business Hours
 
 Adds the ability to specify specific dates, with the same set of features for Standard Business Hours.
+
+![Special Business Hours: Christmas Eve, New Year's Eve with a by-appointment dinner, and Australia Day closed](https://raw.githubusercontent.com/umbraco-community/OpenOrClosed/master/GithubFiles/Screenshots/special-hours.png)
+
+### Weekly Hours
+
+A recurring Monday-to-Sunday schedule drawn on seven timelines: drag blocks to set the hours, label
+them, or mark them by appointment only. **Preset Hours** on the data type offers ready-made blocks,
+such as breakfast, lunch and dinner, when you hover a day.
+
+![Weekly Hours: a café's week on seven timelines, with the pointer over Sunday showing the Preset Hours on offer](https://raw.githubusercontent.com/umbraco-community/OpenOrClosed/master/GithubFiles/Screenshots/weekly-hours.png)
+
+![Weekly Hours data type settings: default times, by appointment, Preset Hours of breakfast, lunch and dinner, and the time zone](https://raw.githubusercontent.com/umbraco-community/OpenOrClosed/master/GithubFiles/Screenshots/weekly-hours-settings.png)
+
+### Holidays
+
+Named date ranges that override the weekly schedule. Each holiday uses the shared **Default holiday
+hours**, is closed, or has its own custom hours, and can repeat every year.
+
+![Holidays: default holiday hours of 09:00 to 13:00, Christmas Day closed every year, Boxing Day on the default hours, a summer break, and custom Easter hours](https://raw.githubusercontent.com/umbraco-community/OpenOrClosed/master/GithubFiles/Screenshots/holidays.png)
+
+### Time zones
+
+Give a data type a time zone, or point it at a **Time Zone** property on the page, and the hours are
+labelled with that zone, "today" follows it, and the models and Delivery API gain the offsets. See
+[Time zones](https://github.com/umbraco-community/OpenOrClosed#time-zones) in the full README.
+
+![The Time Zone property editor, searched for "Australia/", listing each zone with its current offset](https://raw.githubusercontent.com/umbraco-community/OpenOrClosed/master/GithubFiles/Screenshots/time-zone.png)
 
 ## Change Log
 

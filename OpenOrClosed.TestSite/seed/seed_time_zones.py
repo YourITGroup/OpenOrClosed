@@ -12,7 +12,7 @@ import json, sys, uuid
 from auth import SITE, req, token
 
 T = token()
-H = {"Authorization": f"Bearer {T}"}
+H = {"Authorization": f"Bearer {T}"} if T else {}
 API = "/umbraco/management/api/v1"
 
 

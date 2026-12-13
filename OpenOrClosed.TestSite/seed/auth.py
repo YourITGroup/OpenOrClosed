@@ -1,14 +1,26 @@
 """Signs in to the local test site's Management API as the unattended admin user.
 
 Credentials come from the test site's appsettings (Development overrides the base file), so nothing
-is duplicated here. The base URL defaults to the Kestrel profile and can be overridden with
-OOC_TESTSITE_URL.
+is duplicated here.
+
+OOC_TESTSITE names the site directory under the repo root: OpenOrClosed.TestSite (the default, Umbraco 18)
+or OpenOrClosed.TestSite.V19. The base URL defaults to the first https URL of that site's Umbraco.Web.UI
+launch profile and can be overridden with OOC_TESTSITE_URL.
 """
 import base64, hashlib, http.cookiejar, json, os, re, ssl, sys, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
-SITE = Path(__file__).resolve().parent.parent
-BASE = os.environ.get("OOC_TESTSITE_URL", "https://localhost:44378").rstrip("/")
+ROOT = Path(__file__).resolve().parent.parent.parent
+SITE = ROOT / (os.environ.get("OOC_TESTSITE") or "OpenOrClosed.TestSite")
+
+
+def _default_base():
+    settings = json.loads((SITE / "Properties" / "launchSettings.json").read_text(encoding="utf-8-sig"))
+    urls = settings["profiles"]["Umbraco.Web.UI"]["applicationUrl"].split(";")
+    return next(u for u in urls if u.startswith("https://"))
+
+
+BASE = (os.environ.get("OOC_TESTSITE_URL") or _default_base()).rstrip("/")
 
 # Local dev site with a self-signed certificate.
 _ctx = ssl.create_default_context()
@@ -59,7 +71,7 @@ def _credentials():
 
 
 def token():
-    """Signs in through the back-office PKCE flow and returns the access token."""
+    """Signs in and returns the access token (Umbraco 18 and earlier), or None when the cookie session is enough (19)."""
     email, password = _credentials()
     s, _, b = req("POST", "/umbraco/management/api/v1/security/back-office/login", {"username": email, "password": password})
     if s != 200:
@@ -73,6 +85,10 @@ def token():
         "scope": "offline_access", "code_challenge": challenge, "code_challenge_method": "S256", "state": "seed"})
     s, h, b = req("GET", "/umbraco/management/api/v1/security/back-office/authorize?" + query)
     match = re.search(r"code=([^&]+)", h.get("Location") or h.get("location") or "")
+    if not match and s == 400 and "redirect_uri" in b:
+        # Umbraco 19 dropped the PKCE flow for the back office: the login above already set the auth cookie,
+        # which the cookie jar sends on every later request, so there is no bearer token.
+        return None
     if not match:
         sys.exit(f"authorize failed ({s}): {b[:300]}")
 

@@ -1,0 +1,77 @@
+﻿@using System.Text.Json
+@using System.Text.Json.Serialization
+@using OpenOrClosed.Core.Extensions
+@using OpenOrClosed.Core.Models
+@using Umbraco.Cms.Core.Models.Blocks
+@using Umbraco.Cms.Core.Models.PublishedContent
+@using Umbraco.Extensions
+@using Microsoft.AspNetCore.Html
+@inherits Umbraco.Cms.Web.Common.Views.UmbracoViewPage
+@{
+    Layout = null;
+    var json = new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    json.Converters.Add(new JsonStringEnumConverter());
+    var hoursEditors = new[] { "OpenOrClosed.StandardHours", "OpenOrClosed.SpecialHours", "OpenOrClosed.WeeklyHours", "OpenOrClosed.Holidays", "OpenOrClosed.TimeZone" };
+}
+
+@functions {
+    static string Clock(TimeSpan time) => $"{(int)time.TotalHours:00}:{time.Minutes:00}";
+
+    static IHtmlContent RenderElement(IPublishedElement element, JsonSerializerOptions options, string[] editors)
+    {
+        var weekly = element.Value<IEnumerable<WeeklyHoursDay>>("weeklyHours");
+        var holidays = element.Value<HolidaySchedule>("holidays");
+        var sb = new System.Text.StringBuilder();
+        if (weekly is not null)
+        {
+            var today = weekly.OpeningHoursToday(holidays);
+            var open = weekly.IsOpenAt(DateTimeOffset.UtcNow, holidays);
+            sb.Append($"<p><strong>Weekly + Holidays:</strong> open now (IsOpenAt(DateTimeOffset.UtcNow)) = <strong>{open}</strong>; ");
+            sb.Append($"OpeningHoursToday: date {today.Date:yyyy-MM-dd}, zone {today.TimeZone ?? "(none)"}, ");
+            sb.Append(today.Ranges.Count == 0 ? "closed" : string.Join(", ", today.Ranges.Select(r => $"{Clock(r.Start)}-{Clock(r.End)} [{today.StartOf(r):yyyy-MM-dd HH:mm zzz} .. {today.EndOf(r):yyyy-MM-dd HH:mm zzz}]")));
+            if (today.Holiday is not null) sb.Append($" (holiday: {System.Net.WebUtility.HtmlEncode(today.Holiday.Name)})");
+            sb.Append("</p>");
+        }
+        foreach (var p in element.Properties.Where(p => editors.Contains(p.PropertyType.EditorAlias)))
+        {
+            string rendered;
+            try { rendered = JsonSerializer.Serialize(p.GetValue(), options); }
+            catch (Exception ex) { rendered = "THREW: " + ex.GetType().Name + ": " + ex.Message; }
+            sb.Append($"<h3>{p.Alias} <span class=\"muted\">({p.PropertyType.EditorAlias}, data type {p.PropertyType.DataType.Id})</span></h3>");
+            sb.Append($"<pre>{System.Net.WebUtility.HtmlEncode(rendered)}</pre>");
+        }
+        return new HtmlString(sb.ToString());
+    }
+}
+
+<html>
+<head>
+    <title>@Model.Name</title>
+    <style>
+        body { font-family: system-ui, sans-serif; margin: 2rem; max-width: 70rem; }
+        pre { background: #f4f4f4; padding: .75rem; overflow: auto; max-height: 24rem; font-size: 12px; }
+        h3 { margin-bottom: .25rem; }
+        .muted { color: #666; }
+        .element { border: 1px solid #ccc; padding: 1rem; margin: 1rem 0; }
+    </style>
+</head>
+<body>
+    <h1>@Model.Name</h1>
+    <p class="muted">Server time now: @DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm zzz") (UTC @DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm"))</p>
+
+    @RenderElement(Model, json, hoursEditors)
+
+    @foreach (var property in Model.Properties.Where(p => p.PropertyType.EditorAlias == "Umbraco.BlockList"))
+    {
+        var blocks = property.GetValue() as BlockListModel;
+        <h2>Blocks in "@property.Alias"</h2>
+        foreach (var item in (IEnumerable<BlockListItem>?)blocks ?? Enumerable.Empty<BlockListItem>())
+        {
+            <div class="element">
+                <h3>@(item.Content.Value<string>("title") ?? item.Content.ContentType.Alias) <span class="muted">(@item.Content.ContentType.Alias)</span></h3>
+                @RenderElement(item.Content, json, hoursEditors)
+            </div>
+        }
+    }
+</body>
+</html>

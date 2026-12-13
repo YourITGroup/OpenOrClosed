@@ -368,6 +368,60 @@ public class OpeningHoursExtensionsTests
     }
 
     [Fact]
+    public void StartOfEndOf_OnTheDayLondonsClocksGoForward_TakeEachMomentsOwnOffset()
+    {
+        // 29 March 2026: 01:00 GMT becomes 02:00 BST, so the day opens on +00:00 and ends on +01:00.
+        var weekly = new[]
+        {
+            new WeeklyHoursDay { Day = DayOfWeek.Sunday, TimeZone = "Europe/London", Ranges = [Range("00:00", "24:00")] },
+        };
+
+        var day = weekly.OpeningHoursOn(new DateOnly(2026, 3, 29));
+        var range = day.Ranges[0];
+
+        day.StartOf(range).Should().Be(DateTimeOffset.Parse("2026-03-29T00:00:00+00:00"));
+        day.EndOf(range).Should().Be(DateTimeOffset.Parse("2026-03-30T00:00:00+01:00"));
+        day.EndOf(range)!.Value.Offset.Should().Be(TimeSpan.FromHours(1));
+    }
+
+    [Fact]
+    public void EndOf_24_00_IntoSantiagosMidnightGap_MovesForwardByTheGap()
+    {
+        // Chile's clocks go forward at midnight: on 6 September 2026 00:00 -04:00 becomes 01:00 -03:00,
+        // so a range ending at 24:00 on Saturday 5 September closes at a midnight that never happens.
+        var weekly = new[]
+        {
+            new WeeklyHoursDay { Day = DayOfWeek.Saturday, TimeZone = "America/Santiago", Ranges = [Range("20:00", "24:00")] },
+        };
+
+        var day = weekly.OpeningHoursOn(new DateOnly(2026, 9, 5));
+        var range = day.Ranges[0];
+
+        day.StartOf(range).Should().Be(DateTimeOffset.Parse("2026-09-05T20:00:00-04:00"));
+        var end = day.EndOf(range)!.Value;
+        end.Should().Be(DateTimeOffset.Parse("2026-09-06T01:00:00-03:00"));
+        end.DateTime.Should().Be(new DateTime(2026, 9, 6, 1, 0, 0));
+        end.Offset.Should().Be(TimeSpan.FromHours(-3));
+    }
+
+    [Fact]
+    public void IsOpenAt_Instant_WithoutZone_ReadsItInTheServersLocalTime()
+    {
+        // Each instant is carried at an offset 12 hours from the server's, whatever zone this machine
+        // is in, so its own clock (instant.DateTime) reads 22:00 / 15:00 where the server's
+        // (instant.LocalDateTime) reads 10:00 / 03:00, and the two readings give opposite answers.
+        DateTimeOffset AwayFromServer(int hour)
+        {
+            var local = new DateTimeOffset(new DateTime(2026, 8, 20, hour, 0, 0, DateTimeKind.Local));
+            var away = local.Offset >= TimeSpan.Zero ? local.Offset - TimeSpan.FromHours(12) : local.Offset + TimeSpan.FromHours(12);
+            return local.ToOffset(away);
+        }
+
+        NineToFive.IsOpenAt(AwayFromServer(10)).Should().BeTrue("it is 10:00 on the server");
+        NineToFive.IsOpenAt(AwayFromServer(3)).Should().BeFalse("it is 03:00 on the server");
+    }
+
+    [Fact]
     public void StartOf_WithoutZone_IsNull()
     {
         var day = NineToFive.OpeningHoursOn(new DateOnly(2026, 12, 14));

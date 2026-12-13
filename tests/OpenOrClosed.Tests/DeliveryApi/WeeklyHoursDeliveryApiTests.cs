@@ -240,4 +240,25 @@ public class WeeklyHoursDeliveryApiTests
         DeliveryApiValueFor(ZonedPropertyType("Europe/London"))
             .Should().OnlyContain(day => day.TimeZone == "Europe/London");
     }
+
+    [Fact]
+    public void ConvertingTwiceWithDifferentZonePropertyValues_GivesEachZone()
+    {
+        // The zone property is read at conversion time, so a page whose zone changes gets the new one.
+        var propertyType = PropertyTypeStub.For(
+            WeeklyHoursPropertyEditor.EditorAlias,
+            new Dictionary<string, object> { [PreValues.TimeZoneProperty] = "zone" });
+
+        List<WeeklyHoursDay> Convert(string zone)
+        {
+            var owner = PublishedElementStub.For(("zone", zone, false));
+            return ((IEnumerable<WeeklyHoursDay>)Converter.ConvertIntermediateToDeliveryApiObject(
+                owner, propertyType, PropertyCacheLevel.Element,
+                Converter.ConvertSourceToIntermediate(owner, propertyType, StoredValue, false),
+                false, false)!).ToList();
+        }
+
+        Convert("Australia/Sydney").Should().OnlyContain(day => day.TimeZone == "Australia/Sydney");
+        Convert("Europe/London").Should().OnlyContain(day => day.TimeZone == "Europe/London");
+    }
 }

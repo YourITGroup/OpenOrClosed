@@ -220,6 +220,12 @@ Set both and you get a per-page zone with a site-wide default for pages that hav
 An unrecognised id is ignored (and logged once) rather than throwing. Ids are IANA ids such as
 `Australia/Sydney`.
 
+**The server needs time-zone data.** Zones are looked up in the operating system's time-zone
+database. Chiseled and distroless .NET container images leave it out: use the `-extra` image variant,
+or install `tzdata`. On Windows, `InvariantGlobalization` or NLS mode stops IANA ids from resolving.
+In those setups every zone is ignored (and logged once), while the editor, which uses the browser's
+data, still shows it.
+
 ### The Time Zone property editor
 
 The package ships a **Time Zone** property editor (`OpenOrClosed.TimeZone`, UI
@@ -227,11 +233,12 @@ The package ships a **Time Zone** property editor (`OpenOrClosed.TimeZone`, UI
 zones showing each one's current offset, and it stores a plain string such as `"Australia/Sydney"`,
 so it reads as a `string` in Razor and in the Delivery API. Its **Time zones** setting limits what
 editors can choose from: all zones, the browser's own, or a custom list. Any property that converts
-to an IANA id string (a Textstring, a Dropdown) works as well.
+to an IANA id string (a Textstring, a single-choice Dropdown) works as well.
 
-Above each hours editor with a zone configured, a line shows what applies, for example
-*Times are in Sydney time (UTC+11:00) · from "Time zone"*, and follows the zone property as it is
-changed, before saving.
+Above each hours editor with a zone configured, a line shows what applies: *Times are in {zone}
+({offset}) · from "{property label}"* when the zone comes from the zone property, or *Times are in
+{zone} ({offset}) · from data type* when it comes from the data type. It follows the zone property as
+it is changed, before saving.
 
 ### Rules for the zone property
 
@@ -258,7 +265,9 @@ members keep their types and names.
 | **Holidays** | `timeZone` on the schedule | **Remove Expired Holidays** uses the zone's today. No offsets: holidays span whole days. |
 
 In Razor the new members are `TimeZone`, `OpensAtOffset` and `ClosesAtOffset` (`string?` and
-`DateTimeOffset?`). In JSON they are `timeZone`, `opensAtOffset` and `closesAtOffset`.
+`DateTimeOffset?`). In JSON they are `timeZone`, `opensAtOffset` and `closesAtOffset`. `timeZone` is
+the IANA id: a Windows id the server resolves, such as `AUS Eastern Standard Time`, comes out as
+`Australia/Sydney`.
 
 **Turning a zone on changes the format of Standard Hours' `opensAt` and `closesAt`.** Without a
 zone, Standard Hours carries the *server's* offset (`"2026-12-14T09:00:00+00:00"` on a UTC server),
@@ -273,7 +282,8 @@ Each offset is worked out for that row's own date, so daylight saving is right d
 
 The stored times never change: a shop that opens at 09:00 opens at 09:00 all year. A wall-clock time
 that doesn't exist (02:30 on the night the clocks go forward) moves forward by the length of the
-gap. A time that happens twice (the night they go back) takes the earlier, daylight-time, offset.
+gap: `opensAt` keeps the stored 02:30, while `opensAtOffset` is the instant at 03:30 local time. A
+time that happens twice (the night they go back) takes the earlier, daylight-time, offset.
 
 ### Is it open right now?
 

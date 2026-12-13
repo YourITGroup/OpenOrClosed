@@ -139,7 +139,10 @@ same matrix on pull requests). Each leg asks `build.proj` for its flavour's vers
   bumped. Any error other than "no such release" fails the leg rather than being read as "not
   released".
 
-The tests run once, on the 19 leg, and only when that leg is about to publish.
+Each leg runs the tests for the flavour it is about to publish (`tests/OpenOrClosed.Tests.V17` on the
+17 leg, `tests/OpenOrClosed.Tests` on the 19 leg), after the build and before the NuGet push, and only
+when that leg is publishing. A release of one flavour is therefore always tested, whatever the other
+leg does.
 
 ## Adding the next major
 
@@ -156,8 +159,8 @@ Taking Umbraco 20 as the example, with 19 currently the default `OpenOrClosed.cs
 4. **Workflows.** Add `'20'` to the `umbraco-major` matrix in `build.yml` and `release.yml`, and its
    .NET SDK to `setup-dotnet` if it needs a new one.
 5. **Tests.** A test project for the new flavour (or move the existing one), compiling the shared
-   sources by link and referencing the right package project. Run it in the `Test package` step of
-   both workflows.
+   sources by link and referencing the right package project. Add it to the `Test package` step
+   of `release.yml` (the `case` on the matrix major) and to `build.yml`.
 6. **Test site.** Repoint the **old** test site at `V19.csproj`. Add a test site for 20, referencing
    `OpenOrClosed.csproj`, on its own ports, and mirror the old site's entries in the root
    `.gitignore`.

@@ -96,13 +96,17 @@ jobs:
       if: steps.released.outputs.released == 'false'
       run: ./build.sh --major ${{ matrix.umbraco-major }} --configuration Release --output ${{ env.OUTPUT_PATH }}
 
-    # Runs once, on the 19 leg, and only when that leg is about to publish (the tests need the
-    # client bundle the build step produces).
+    # Each leg tests the flavour it is about to publish, so a release of one flavour never goes out
+    # untested, and only when the leg is publishing (the tests need the client bundle the build step
+    # produces).
     - name: Test package
-      if: matrix.umbraco-major == '19' && steps.released.outputs.released == 'false'
+      if: steps.released.outputs.released == 'false'
       run: |
-        dotnet test tests/OpenOrClosed.Tests -c Release
-        dotnet test tests/OpenOrClosed.Tests.V17 -c Release
+        case "${{ matrix.umbraco-major }}" in
+          17) dotnet test tests/OpenOrClosed.Tests.V17 -c Release ;;
+          19) dotnet test tests/OpenOrClosed.Tests -c Release ;;
+          *) echo "::error::No test project for Umbraco ${{ matrix.umbraco-major }}"; exit 1 ;;
+        esac
 
     - name: Publish to NuGet
       if: steps.released.outputs.released == 'false'

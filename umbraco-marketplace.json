@@ -12,7 +12,32 @@
   "PackagesByAuthor": ["MemberListView"],
   "RelatedPackages": [],
   "Title": "Business Hours Property Editor",
-  "Screenshots": [],
+  "Screenshots": [
+    {
+      "ImageUrl": "https://raw.githubusercontent.com/umbraco-community/OpenOrClosed/master/GithubFiles/Screenshots/weekly-hours.png",
+      "Caption": "Weekly Hours: drag blocks on seven timelines. Hovering an empty day offers the data type's Preset Hours."
+    },
+    {
+      "ImageUrl": "https://raw.githubusercontent.com/umbraco-community/OpenOrClosed/master/GithubFiles/Screenshots/holidays.png",
+      "Caption": "Holidays: named date ranges with default holiday hours, closed days and custom hours. Yearly holidays never expire."
+    },
+    {
+      "ImageUrl": "https://raw.githubusercontent.com/umbraco-community/OpenOrClosed/master/GithubFiles/Screenshots/standard-hours.png",
+      "Caption": "Standard Business Hours: each day open or closed, with several ranges, comments and \"by appointment only\"."
+    },
+    {
+      "ImageUrl": "https://raw.githubusercontent.com/umbraco-community/OpenOrClosed/master/GithubFiles/Screenshots/special-hours.png",
+      "Caption": "Special Business Hours: dates that differ from the standard week."
+    },
+    {
+      "ImageUrl": "https://raw.githubusercontent.com/umbraco-community/OpenOrClosed/master/GithubFiles/Screenshots/time-zone.png",
+      "Caption": "Time zones: pick a location's zone. Each hours editor shows the zone and offset its times are in."
+    },
+    {
+      "ImageUrl": "https://raw.githubusercontent.com/umbraco-community/OpenOrClosed/master/GithubFiles/Screenshots/weekly-hours-settings.png",
+      "Caption": "Weekly Hours data type settings: default times, Preset Hours and the time zone."
+    }
+  ],
   "Tags": [
     "Business Hours",
     "Property Editors"

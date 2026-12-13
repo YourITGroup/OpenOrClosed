@@ -34,9 +34,13 @@ One codebase builds both flavours; see [Supporting Umbraco 17, 18 and 19](docs/m
 
 Monday through to Sunday and optionally Bank Holidays, set each day Open or Closed with multiple ranges of times.  Each time range can be flagged with "By Appointment".
 
+![Standard Business Hours: Monday closed, Tuesday with a by-appointment evening, Wednesday with a dinner shift](GithubFiles/Screenshots/standard-hours.png)
+
 ### Special Business Hours
 
 Adds the ability to specify specific dates, with the same set of features for Standard Business Hours.
+
+![Special Business Hours: Christmas Eve, New Year's Eve with a by-appointment dinner, and Australia Day closed](GithubFiles/Screenshots/special-hours.png)
 
 ### Weekly Hours
 
@@ -45,12 +49,16 @@ its middle to move it; click one to set exact times, add an optional label, or m
 appointment only. Ranges snap to 15 minutes, never cross midnight, and cannot be dragged into
 overlapping. `24:00` is a valid end, meaning open until midnight.
 
+![Weekly Hours: a café's week on seven timelines, with the pointer over Sunday showing the Preset Hours on offer](GithubFiles/Screenshots/weekly-hours.png)
+
 Set **Preset Hours** on the data type and hovering a day — or tabbing into it — offers those blocks
 as faint outlines. Click one and that set alone lands; the others stay on offer, so you can take
 one, two or all of them, in any order. Blocks that would clash with hours already on the day are
 never offered, and clicking anywhere the preset is not offering something adds an ad-hoc set exactly
 as it always has. Labels and the by-appointment flag travel with a preset block, so "Lunch" only has
 to be typed once.
+
+![Weekly Hours data type settings: default times, by appointment, Preset Hours of breakfast, lunch and dinner, and the time zone](GithubFiles/Screenshots/weekly-hours-settings.png)
 
 ### Holidays
 
@@ -62,6 +70,8 @@ repeat yearly, in which case it never expires.
 **Custom** track. Mind the difference between the two names: *Preset Hours* is configuration, a
 pattern held on the data type, while *Default holiday hours* is content — the hours this node's
 holidays fall back to.
+
+![Holidays: default holiday hours of 09:00 to 13:00, Christmas Day closed every year, Boxing Day on the default hours, a summer break, and custom Easter hours](GithubFiles/Screenshots/holidays.png)
 
 ## Copying hours within a property
 
@@ -243,6 +253,8 @@ zones showing each one's current offset, and it stores a plain string such as `"
 so it reads as a `string` in Razor and in the Delivery API. Its **Time zones** setting limits what
 editors can choose from: all zones, the browser's own, or a custom list. Any property that converts
 to an IANA id string (a Textstring, a single-choice Dropdown) works as well.
+
+![The Time Zone property editor, searched for "Australia/", listing each zone with its current offset](GithubFiles/Screenshots/time-zone.png)
 
 Above each hours editor with a zone configured, a line shows what applies: *Times are in {zone}
 ({offset}) · from "{property label}"* when the zone comes from the zone property, or *Times are in

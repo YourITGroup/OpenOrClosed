@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using NSubstitute;
+using Umbraco.Cms.Core.Models.PublishedContent;
 using OpenOrClosed.Core.PropertyEditors;
 using OpenOrClosed.Core.TimeZones;
 using OpenOrClosed.Tests.TestDoubles;
@@ -11,11 +12,11 @@ public class HoursTimeZoneTests
 {
     private const string SiblingAlias = "zone";
 
-    private static Umbraco.Cms.Core.Models.PublishedContent.IPublishedPropertyType PropertyType(string? dataTypeZone)
+    private static IPublishedPropertyType PropertyType(string? dataTypeZone, string timeZoneProperty = SiblingAlias)
     {
         var config = new Dictionary<string, object>
         {
-            [PreValues.TimeZoneProperty] = SiblingAlias,
+            [PreValues.TimeZoneProperty] = timeZoneProperty,
         };
 
         if (dataTypeZone is not null)
@@ -120,5 +121,64 @@ public class HoursTimeZoneTests
 
         logger.ReceivedWithAnyArgs(1).Log(
             LogLevel.Warning, default, default(object), default, default!);
+    }
+
+    // tz-database folder names exist as directories under zoneinfo; probing them must not throw.
+    [Theory]
+    [InlineData("Europe")]
+    [InlineData("Australia")]
+    [InlineData("Etc")]
+    [InlineData("Australia/")]
+    public void Find_TzDatabaseFolderName_IsNullAndDoesNotThrow(string id)
+    {
+        var find = () => HoursTimeZone.Find(id);
+
+        find.Should().NotThrow().Which.Should().BeNull();
+    }
+
+    [Fact]
+    public void Resolve_PropertyValueIsTzDatabaseFolder_FallsBackToDataType()
+    {
+        var owner = PublishedElementStub.For((SiblingAlias, "Australia", false));
+
+        HoursTimeZone.Resolve(owner, PropertyType("Australia/Sydney"))!.Id.Should().Be("Australia/Sydney");
+    }
+
+    [Fact]
+    public void Find_TzDatabaseFolderName_LogsOnceAcrossCalls()
+    {
+        // A distinct folder-like id, because the once-per-id cache is static.
+        var logger = Substitute.For<ILogger>();
+
+        HoursTimeZone.Find("America/", logger).Should().BeNull();
+        HoursTimeZone.Find("America/", logger).Should().BeNull();
+
+        logger.ReceivedWithAnyArgs(1).Log(
+            LogLevel.Warning, default, default(object), default, default!);
+    }
+
+    // Reading an hours property's value runs its converter, which resolves the zone again: naming one
+    // (itself, or another that names this one back) would recurse until the process dies.
+    [Theory]
+    [InlineData(StandardHoursPropertyEditor.EditorAlias)]
+    [InlineData(SpecialHoursPropertyEditor.EditorAlias)]
+    [InlineData(WeeklyHoursPropertyEditor.EditorAlias)]
+    [InlineData(HolidaysPropertyEditor.EditorAlias)]
+    public void Resolve_ZonePropertyIsAnHoursEditor_IsNotReadAndFallsBackToDataType(string editorAlias)
+    {
+        var owner = PublishedElementStub.WithUnreadableSibling(SiblingAlias, editorAlias);
+
+        HoursTimeZone.Resolve(owner, PropertyType("Australia/Sydney"))!.Id.Should().Be("Australia/Sydney");
+    }
+
+    [Fact]
+    public void Resolve_ZonePropertyIsItsOwnAlias_IsNotReadAndFallsBackToDataType()
+    {
+        const string ownAlias = "openingHours";
+        var propertyType = PropertyType("Australia/Sydney", timeZoneProperty: ownAlias);
+        propertyType.Alias.Returns(ownAlias);
+        var owner = PublishedElementStub.WithUnreadableSibling(ownAlias, StandardHoursPropertyEditor.EditorAlias);
+
+        HoursTimeZone.Resolve(owner, propertyType)!.Id.Should().Be("Australia/Sydney");
     }
 }

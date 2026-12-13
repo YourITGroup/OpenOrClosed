@@ -111,6 +111,27 @@ describe('zone line', () => {
         ]);
     });
 
+    // Umbraco's Dropdown UI holds an array even when it allows one choice.
+    it('reads a single-choice dropdown value', async () => {
+        const { host } = await mountLine(
+            { timeZone: 'Europe/London', timeZoneProperty: 'timeZone' },
+            { timeZone: { value: ['Australia/Sydney'] } },
+        );
+
+        await vi.waitFor(() => expect(host.zoneState.source).toBe('property'));
+        expect(host.zoneState).toMatchObject({ zone: 'Australia/Sydney', source: 'property', settled: true });
+    });
+
+    it('treats a dropdown value with more than one choice as unusable', async () => {
+        const { host } = await mountLine(
+            { timeZone: 'Europe/London', timeZoneProperty: 'timeZone' },
+            { timeZone: { value: ['Australia/Sydney', 'Asia/Tokyo'] } },
+        );
+
+        await vi.waitFor(() => expect(host.zoneState.note).toBe('empty'));
+        expect(host.zoneState).toMatchObject({ zone: 'Europe/London', source: 'dataType' });
+    });
+
     it('follows the property live', async () => {
         const { host, dataset } = await mountLine(
             { timeZoneProperty: 'timeZone' },

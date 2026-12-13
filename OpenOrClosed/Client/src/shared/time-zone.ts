@@ -5,16 +5,18 @@ export interface OocTimeZoneSettings {
 }
 
 /**
- * Today as ISO `YYYY-MM-DD` in `zone`, or in the browser's own zone when none is given. The en-CA
- * locale formats dates as year-month-day, so no manual padding is needed.
+ * Today as ISO `YYYY-MM-DD` in `zone`, or in the browser's own zone when none is given. Built from
+ * the formatted parts because a locale's date pattern is CLDR data that changes between releases.
  */
 export function todayIn(zone?: string, now: Date = new Date()): string {
-    return new Intl.DateTimeFormat('en-CA', {
+    const parts = new Intl.DateTimeFormat('en', {
         timeZone: zone,
         year: 'numeric',
         month: '2-digit',
         day: '2-digit',
-    }).format(now);
+    }).formatToParts(now);
+    const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? '';
+    return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
 /** Whether this runtime recognises `zone` as an IANA time zone id. */

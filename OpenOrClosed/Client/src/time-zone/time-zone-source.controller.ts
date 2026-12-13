@@ -30,6 +30,16 @@ type Probe = 'pending' | 'present' | 'missing' | 'variant';
 const OBSERVER_ALIASES = ['_oocZoneValue', '_oocZoneProbe', '_oocZoneLabel'];
 
 /**
+ * The zone text a property value holds, trimmed, or '' when it holds none. Umbraco's Dropdown UI
+ * keeps an array even for a single choice, while the server's converter hands back the string, so
+ * an array of exactly one string counts as that string.
+ */
+function zoneText(value: unknown): string {
+    const single = Array.isArray(value) && value.length === 1 ? value[0] : value;
+    return typeof single === 'string' ? single.trim() : '';
+}
+
+/**
  * Works out which time zone applies to an hours editor: the value of a sibling property when the
  * data type names one and it holds a usable zone, otherwise the data type's own zone.
  *
@@ -175,7 +185,7 @@ export class OocTimeZoneSourceController extends UmbControllerBase {
         // A culture-variant zone is a modelling mistake even when the data type zone covers for it.
         if (this.#probe === 'variant') return fallback({ propertyLabel, note: 'variant', warning: 'variant' });
 
-        const value = typeof this.#value === 'string' ? this.#value.trim() : '';
+        const value = zoneText(this.#value);
         if (value === '') return fallback({ propertyLabel, note: 'empty' });
         if (!isKnownZone(value)) return fallback({ propertyLabel, note: 'invalid' });
         return { zone: value, source: 'property', propertyLabel, settled };

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { isKnownZone, offsetLabel, readTimeZoneSettings, todayIn } from './time-zone.js';
 
 describe('todayIn', () => {
@@ -10,6 +10,24 @@ describe('todayIn', () => {
         const now = new Date('2026-12-13T21:30:00Z');
         const pad = (value: number) => String(value).padStart(2, '0');
         expect(todayIn(undefined, now)).toBe(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`);
+    });
+
+    it('is a YYYY-MM-DD key with a zone and without one', () => {
+        const now = new Date('2026-03-05T12:00:00Z');
+        expect(todayIn('Europe/London', now)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        expect(todayIn(undefined, now)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    });
+
+    // A locale's date pattern is CLDR data and has changed between ICU releases (en-CA among them),
+    // so the key must be assembled from the parts rather than taken from a formatted string.
+    it("does not depend on the locale's date pattern", () => {
+        const spy = vi.spyOn(Intl.DateTimeFormat.prototype, 'format', 'get').mockReturnValue(() => '12/14/2026');
+        try {
+            expect(todayIn('Australia/Sydney', new Date('2026-12-13T21:30:00Z'))).toBe('2026-12-14');
+            expect(todayIn(undefined, new Date('2026-03-05T12:00:00Z'))).toMatch(/^2026-03-0[45]$/);
+        } finally {
+            spy.mockRestore();
+        }
     });
 });
 

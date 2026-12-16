@@ -30,7 +30,7 @@ public sealed class CalendarFixture : IDisposable
         var tracker = new HolidayRegionTracker(
             new HolidayCacheDirectory(Path.Combine(_temp.Root, Guid.NewGuid().ToString("N"))),
             new ListLogger<HolidayRegionTracker>());
-        var source = new RegionHolidaySource(Provider);
+        var source = new RegionHolidaySource(Provider, new HolidayDatesStore(_temp.Cache, new ListLogger<HolidayDatesStore>()), Settings);
         return new TestCalendar(new HolidayCalendar(source, tracker, new ListLogger<HolidayCalendar>()), source, tracker);
     }
 

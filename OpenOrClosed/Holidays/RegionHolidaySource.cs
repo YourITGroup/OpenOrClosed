@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using HolidayRules;
+using Microsoft.Extensions.Options;
 
 namespace OpenOrClosed.Core.Holidays;
 
@@ -14,13 +15,18 @@ internal sealed record RegionOccurrence(
     bool Substitute);
 
 /// <summary>
-/// Region holidays and rule occurrences from the HolidayRules engine, cached per region (or rule)
-/// and calendar year. The engine is asked with no languages, so <see cref="RegionOccurrence.FallbackName"/>
-/// is the country's own-language name and the caller picks a language from <see cref="RegionOccurrence.Names"/>.
+/// Region holidays and rule occurrences, cached per region (or rule) and calendar year. Region
+/// holidays come from the HolidayRules engine or, with <see cref="HolidayDataSource.Dates"/>, from the
+/// region's dates file for the years it covers. The engine is asked with no languages, so
+/// <see cref="RegionOccurrence.FallbackName"/> is the country's own-language name and the caller picks
+/// a language from <see cref="RegionOccurrence.Names"/>.
 /// </summary>
-internal sealed class RegionHolidaySource(IHolidayCatalogProvider catalog)
+internal sealed class RegionHolidaySource(
+    IHolidayCatalogProvider catalog,
+    HolidayDatesStore dates,
+    IOptionsMonitor<HolidaysSettings> settings)
 {
-    private readonly ConcurrentDictionary<(int Generation, string Path, int Year), IReadOnlyList<RegionOccurrence>> _regionYears = new();
+    private readonly ConcurrentDictionary<YearKey, IReadOnlyList<RegionOccurrence>> _regionYears = new();
     private readonly ConcurrentDictionary<(string Rule, int Year), RuleResult> _ruleYears = new();
     private int _engineCalls;
 
@@ -45,6 +51,8 @@ internal sealed class RegionHolidaySource(IHolidayCatalogProvider catalog)
 
         var snapshot = catalog.Current;
         var path = Normalise(regionPath);
+        var file = settings.CurrentValue.Source == HolidayDataSource.Dates ? dates.Find(path) : null;
+        var datesGeneration = file is null ? -1 : dates.Generation;
         var seen = new HashSet<(string, DateOnly)>();
         var result = new List<RegionOccurrence>();
 
@@ -52,8 +60,10 @@ internal sealed class RegionHolidaySource(IHolidayCatalogProvider catalog)
         // the year it starts in.
         for (var year = Math.Max(1, from.Year - 1); year <= to.Year; year++)
         {
+            var fromFile = file is not null && file.From.Year <= year && year <= file.To.Year;
             var occurrences = _regionYears.GetOrAdd(
-                (snapshot.Generation, path, year), key => LoadYear(snapshot.Catalog, key.Path, key.Year));
+                new YearKey(snapshot.Generation, fromFile ? datesGeneration : -1, path, year),
+                key => fromFile ? LoadFileYear(snapshot.Catalog, file!, key.Path, key.Year) : LoadYear(snapshot.Catalog, key.Path, key.Year));
 
             foreach (var occurrence in occurrences)
             {
@@ -95,6 +105,39 @@ internal sealed class RegionHolidaySource(IHolidayCatalogProvider catalog)
 
     internal static string Normalise(string regionPath) => regionPath.Trim().ToUpperInvariant();
 
+    /// <summary>
+    /// A year from the dates file: its holidays overlapping the year. A name with no language the
+    /// caller asks for falls back to the rules' own-language name for the same id and start, then to the
+    /// file's first name.
+    /// </summary>
+    private IReadOnlyList<RegionOccurrence> LoadFileYear(HolidayCatalog catalogue, DatesFile file, string path, int year)
+    {
+        var (first, last) = (new DateOnly(year, 1, 1), new DateOnly(year, 12, 31));
+        var ruleNames = new Dictionary<(string, DateOnly), string>();
+        foreach (var occurrence in LoadYear(catalogue, path, year))
+        {
+            ruleNames.TryAdd((occurrence.Id, occurrence.Start), occurrence.FallbackName);
+        }
+
+        return
+        [
+            .. file.Holidays
+                .Where(h => h.Start <= last && h.End >= first)
+                .Select(h => new RegionOccurrence(
+                    h.Id,
+                    h.Names,
+                    ruleNames.GetValueOrDefault((h.Id, h.Start)) ?? h.Names.Values.FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)) ?? h.Id,
+                    h.Start,
+                    h.End,
+                    ParseType(h.Type),
+                    h.Substitute)),
+        ];
+    }
+
+    /// <summary>An unknown type (from a newer registry) counts as an observance: listed, but off by default.</summary>
+    private static HolidayType ParseType(string type) =>
+        Enum.TryParse<HolidayType>(type, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed) ? parsed : HolidayType.Observance;
+
     private IReadOnlyList<RegionOccurrence> LoadYear(HolidayCatalog catalogue, string path, int year)
     {
         Interlocked.Increment(ref _engineCalls);
@@ -104,4 +147,11 @@ internal sealed class RegionHolidaySource(IHolidayCatalogProvider catalog)
                 .Select(h => new RegionOccurrence(h.Id, h.Names, h.Name, h.Start, h.End, h.Type, h.Substitute)),
         ];
     }
+
+    /// <summary>
+    /// A cached year: <see cref="DatesGeneration"/> is the dates store's generation for a year read from
+    /// a dates file and -1 for one worked out from the rules, so switching <c>Source</c> or clearing the
+    /// store never serves the other kind.
+    /// </summary>
+    private readonly record struct YearKey(int Generation, int DatesGeneration, string Path, int Year);
 }

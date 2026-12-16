@@ -94,7 +94,18 @@ internal sealed class HolidayCatalogProvider(
             return streams;
         }
 
-        foreach (var path in cache.CachedRuleFiles())
+        IReadOnlyList<string> paths;
+        try
+        {
+            paths = [.. cache.CachedRuleFiles()];
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(exception, "Could not list the cached holiday rules folder under {Root}; the bundled rules are used instead.", cache.Root);
+            return streams;
+        }
+
+        foreach (var path in paths)
         {
             try
             {

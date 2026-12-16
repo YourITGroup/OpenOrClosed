@@ -29,6 +29,31 @@ public sealed class HolidayCatalogProviderTests : IDisposable
     }
 
     [Fact]
+    public void UnlistableRulesFolder_FallsBackToBundled_WithOneWarning()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        CacheAustralia();
+        var rules = Path.Combine(_temp.Root, "rules");
+        File.SetUnixFileMode(rules, UnixFileMode.None);
+        try
+        {
+            var provider = Provider();
+
+            provider.Current.Catalog.HasRegion("AU/VIC").Should().BeTrue();
+            ChristmasName(provider).Should().Be("Christmas Day");
+            _logger.Warnings.Should().ContainSingle();
+        }
+        finally
+        {
+            File.SetUnixFileMode(rules, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    [Fact]
     public void NoCache_LoadsTheBundledRules()
     {
         var catalog = Provider().Current.Catalog;

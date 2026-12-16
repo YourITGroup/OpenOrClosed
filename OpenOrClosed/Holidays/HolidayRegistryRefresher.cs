@@ -39,6 +39,7 @@ internal sealed class HolidayRegistryRefresher(
 
         await _running.WaitAsync(cancellationToken).ConfigureAwait(false);
         var written = 0;
+        var (rulesWritten, datesWritten) = (false, false);
         try
         {
             using var client = http.CreateClient(HttpClientName);
@@ -91,6 +92,14 @@ internal sealed class HolidayRegistryRefresher(
                 }
 
                 written++;
+                if (relative.StartsWith("rules/", StringComparison.Ordinal))
+                {
+                    rulesWritten = true;
+                }
+                else
+                {
+                    datesWritten = true;
+                }
             }
 
             if (!string.Equals(CachedVersion(cache.IndexPath), index.Version, StringComparison.Ordinal)
@@ -104,9 +113,16 @@ internal sealed class HolidayRegistryRefresher(
         finally
         {
             _running.Release();
-            if (written > 0)
+
+            // Only what changed: the catalogue holds every country's rules, so reloading it for a
+            // new index.json alone would load tens of megabytes a site with no region never reads.
+            if (rulesWritten)
             {
                 catalog.Reload();
+            }
+
+            if (datesWritten)
+            {
                 dates.Clear();
             }
         }

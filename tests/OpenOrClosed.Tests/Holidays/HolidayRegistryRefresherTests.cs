@@ -19,6 +19,7 @@ public sealed class HolidayRegistryRefresherTests : IDisposable
     private readonly HolidayCatalogProvider _catalog;
     private readonly HolidayRegionTracker _tracker;
     private HolidayCacheDirectory _cache;
+    private HolidayDatesStore? _dates;
 
     public HolidayRegistryRefresherTests()
     {
@@ -75,12 +76,12 @@ public sealed class HolidayRegistryRefresherTests : IDisposable
     private static string DatesFile(string region, string version) =>
         $$"""{"schemaVersion":1,"version":"{{version}}","region":"{{region}}","from":"2026-01-01","to":"2031-12-31","holidays":[]}""";
 
-    private HolidayRegistryRefresher NewRefresher() => new(
+    private HolidayRegistryRefresher NewRefresher(HolidayRegionTracker? tracker = null, IHolidayCatalogProvider? catalog = null) => new(
         new StubHttpClientFactory(_registry),
         _cache,
-        _tracker,
-        _catalog,
-        new HolidayDatesStore(_cache, new ListLogger<HolidayDatesStore>()),
+        tracker ?? _tracker,
+        catalog ?? _catalog,
+        _dates = new HolidayDatesStore(_cache, new ListLogger<HolidayDatesStore>()),
         _settings,
         _logger);
 
@@ -116,6 +117,43 @@ public sealed class HolidayRegistryRefresherTests : IDisposable
         File.Exists(_cache.RulesPath("CN")).Should().BeTrue();
         _catalog.Current.Generation.Should().BeGreaterThan(generation);
         _logger.Warnings.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task IndexOnly_DoesNotReloadTheCatalogue()
+    {
+        // No regions in use: only index.json is written, and loading every country's rules for it
+        // would cost tens of megabytes for nothing.
+        var nothingTracked = new HolidayRegionTracker(
+            new HolidayCacheDirectory(Path.Combine(_temp.Root, "empty-tracker")), new ListLogger<HolidayRegionTracker>());
+        var catalog = new CountingCatalog();
+
+        (await NewRefresher(nothingTracked, catalog).RefreshAsync(CancellationToken.None)).Should().Be(1);
+
+        catalog.Reloads.Should().Be(0);
+        _dates!.Generation.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task RulesOnly_ReloadsTheCatalogue_ButKeepsTheDatesCache()
+    {
+        var catalog = new CountingCatalog();
+
+        await NewRefresher(catalog: catalog).RefreshAsync(CancellationToken.None);
+
+        catalog.Reloads.Should().Be(1);
+        _dates!.Generation.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task DatesWritten_ClearsTheDatesCache()
+    {
+        _settings.CurrentValue = new HolidaysSettings { RegistryUrl = "https://registry.test", Source = HolidayDataSource.Dates };
+        _registry.Serve("dates/AU/VIC.json", DatesFile("AU/VIC", Version));
+
+        await Refresh();
+
+        _dates!.Generation.Should().Be(1);
     }
 
     [Fact]
@@ -257,5 +295,14 @@ public sealed class HolidayRegistryRefresherTests : IDisposable
 
         TakeRequests().Should().Contain("rules/CN.json");
         File.Exists(_cache.IndexPath).Should().BeTrue();
+    }
+
+    private sealed class CountingCatalog : IHolidayCatalogProvider
+    {
+        public int Reloads { get; private set; }
+
+        public HolidayCatalogSnapshot Current => throw new InvalidOperationException("The refresher must not load the catalogue.");
+
+        public void Reload() => Reloads++;
     }
 }

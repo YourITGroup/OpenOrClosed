@@ -3,11 +3,19 @@ import { UmbModalBaseElement, umbOpenModal } from '@umbraco-cms/backoffice/modal
 import { formatRange, sanitizeRanges, type HoursRange } from '../timeline/time-range.js';
 import { OOC_RANGE_MODAL } from '../timeline/range-modal.token.js';
 import '../timeline/ooc-timeline.element.js';
-import { formatIsoRange } from './format-date.js';
+import { formatIsoDate, formatIsoRange } from './format-date.js';
 import './ooc-holiday-preview.element.js';
-import type { OocHolidayPreviewRequest } from '../holiday-registry/holiday-registry.js';
+import '../holiday-registry/ooc-region-picker.element.js';
+import {
+    OOC_HOLIDAY_REGISTRY_CONTEXT,
+    type OocHolidayPreviewRequest,
+    type OocHolidayRegistryApi,
+    type OocRegionHoliday,
+} from '../holiday-registry/holiday-registry.js';
 import {
     MAX_WIDENING_DAYS,
+    addDays,
+    compareDates,
     emptyHoliday,
     endFollowingStart,
     holidayConsistencyError,
@@ -115,12 +123,77 @@ export class OocHolidayModalElement extends UmbModalBaseElement<
     /** A stored rule the controls can't show; kept until the editor picks a kind. */
     @state() private _customRule?: string;
     @state() private _regionHoliday?: RegionHolidayReference;
+    /** The region chosen in *A public holiday*, before one of its holidays is. */
+    @state() private _pickRegion = '';
+    /** That region's holidays, one per id; undefined while loading. */
+    @state() private _regionOptions?: OocRegionHoliday[];
+    @state() private _regionFailed = false;
     @state() private _daysBefore = 0;
     @state() private _daysAfter = 0;
     @state() private _error: HolidayError | null = null;
 
     /** The modal manager sets `data` asynchronously, so seed the fields the first time it arrives. */
     #seeded = false;
+
+    #registry?: OocHolidayRegistryApi;
+    /** The name last filled in from a chosen holiday, so a name the editor typed is never replaced. */
+    #autoName?: string;
+    /** Bumped per list load; a response for an older region is dropped. */
+    #generation = 0;
+
+    constructor() {
+        super();
+        this.consumeContext(OOC_HOLIDAY_REGISTRY_CONTEXT, (registry) => {
+            this.#registry = registry;
+            this.#loadRegionHolidays();
+        });
+    }
+
+    /** The region's holidays from today to five years ahead, all types, one entry per id. */
+    #loadRegionHolidays() {
+        const region = this._pickRegion;
+        const generation = ++this.#generation;
+        this._regionOptions = undefined;
+        this._regionFailed = false;
+        if (!region || !this.#registry) return;
+
+        const today = this._today;
+        // Five years ahead, less a day: the 1st of the same month five years on, plus (day - 2) days.
+        // Counting from the 1st keeps 29 February valid in any target year.
+        const to = addDays(`${Number(today.slice(0, 4)) + 5}${today.slice(4, 7)}-01`, Number(today.slice(8)) - 2);
+        this.#registry.regionHolidays(region, today, to).then(
+            (holidays) => {
+                if (generation !== this.#generation) return;
+                const seen = new Set<string>();
+                this._regionOptions = [...holidays]
+                    .sort((left, right) => compareDates(left.start, right.start))
+                    .filter((holiday) => !seen.has(holiday.id) && seen.add(holiday.id));
+            },
+            () => {
+                if (generation !== this.#generation) return;
+                this._regionFailed = true;
+            },
+        );
+    }
+
+    private _setPickRegion(region: string) {
+        if (region.toUpperCase() === this._pickRegion.toUpperCase()) return;
+        this._pickRegion = region;
+        // The chosen id belonged to the old region.
+        this._regionHoliday = undefined;
+        this.#loadRegionHolidays();
+    }
+
+    private _setRegionHolidayId(id: string) {
+        if (!id || !this._pickRegion) return;
+        this._regionHoliday = { region: this._pickRegion.toUpperCase(), id };
+
+        const holiday = this._regionOptions?.find((option) => option.id === id);
+        if (holiday && (this._name.trim() === '' || this._name === this.#autoName)) {
+            this._name = holiday.name;
+            this.#autoName = holiday.name;
+        }
+    }
 
     willUpdate(changed: Map<string, unknown>) {
         super.willUpdate(changed);
@@ -139,6 +212,7 @@ export class OocHolidayModalElement extends UmbModalBaseElement<
         this._daysAfter = holiday.daysAfter ?? 0;
         this._datesKind = this.data.region ? 'fixed' : holidayKind(holiday);
         this._regionHoliday = holiday.regionHoliday ? { ...holiday.regionHoliday } : undefined;
+        this._pickRegion = holiday.regionHoliday?.region ?? '';
         if (holiday.rule && !holiday.regionHoliday) {
             const model = parseRule(holiday.rule);
             if (model) {
@@ -149,6 +223,7 @@ export class OocHolidayModalElement extends UmbModalBaseElement<
             }
         }
         this.#seeded = true;
+        if (this._pickRegion) this.#loadRegionHolidays();
     }
 
     /** One of the chosen region's holidays: name and dates are the registry's, read-only. */
@@ -313,6 +388,10 @@ export class OocHolidayModalElement extends UmbModalBaseElement<
         }
         .error {
             color: var(--uui-color-danger);
+            font-size: var(--uui-type-small-size);
+        }
+        .warning {
+            color: var(--uui-color-warning-emphasis, var(--uui-color-warning));
             font-size: var(--uui-type-small-size);
         }
     `;
@@ -480,9 +559,44 @@ export class OocHolidayModalElement extends UmbModalBaseElement<
         `;
     }
 
-    /** Filled in by the public-holiday task; until then the stored reference is kept as it is. */
+    /** *A public holiday*: a region, then one of its holidays. */
     private _renderPublicHoliday() {
-        return html``;
+        const chosen = this._regionHoliday?.id ?? '';
+        const options = (this._regionOptions ?? []).map((holiday) => ({
+            value: holiday.id,
+            name: `${holiday.name} (${formatIsoDate(this, holiday.start)})`,
+        }));
+        // A stored id the region no longer lists stays selectable, so saving doesn't lose it.
+        const missing = !!chosen && !!this._regionOptions && !options.some((option) => option.value === chosen);
+        if (chosen && !options.some((option) => option.value === chosen)) options.push({ value: chosen, name: chosen });
+
+        return html`
+            <div class="field">
+                <ooc-region-picker
+                    .value=${this._pickRegion}
+                    @region-change=${(e: CustomEvent<{ value: string }>) => {
+                        e.stopPropagation();
+                        this._setPickRegion(e.detail.value);
+                    }}></ooc-region-picker>
+            </div>
+            ${this._pickRegion
+                ? html`<div class="field">
+                      ${this._select(
+                          'region-holiday',
+                          'openOrClosed_regionHolidayPick',
+                          chosen,
+                          options,
+                          (value) => this._setRegionHolidayId(value),
+                      )}
+                      ${this._regionFailed
+                          ? html`<div class="error">${this.localize.term('openOrClosed_registryUnavailable')}</div>`
+                          : ''}
+                      ${missing
+                          ? html`<div class="warning">${this.localize.term('openOrClosed_regionHolidayMissing')}</div>`
+                          : ''}
+                  </div>`
+                : ''}
+        `;
     }
 
     private _monthName(month: number): string {

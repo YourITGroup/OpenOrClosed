@@ -283,3 +283,122 @@ describe('holiday dialog: rule holidays', () => {
         expect(values()).toContain('5');
     });
 });
+
+describe('holiday dialog: a public holiday from any region', () => {
+    type Select = HTMLElement & { value: string; options: Array<{ value: string; name: string }> };
+
+    async function publicMode(holiday: Holiday = baseHoliday({ name: '' })) {
+        const m = await mountModal({ holiday });
+        if (!holiday.regionHoliday) {
+            m.button('A public holiday')!.click();
+            await settle(m.element);
+        }
+        return m;
+    }
+
+    async function pickRegion(m: Awaited<ReturnType<typeof mountModal>>, value: string) {
+        m.$('ooc-region-picker')!.dispatchEvent(new CustomEvent('region-change', { detail: { value }, bubbles: true }));
+        await settle(m.element, 5);
+    }
+
+    async function pickHoliday(m: Awaited<ReturnType<typeof mountModal>>, id: string) {
+        const select = m.$<Select>('uui-select.region-holiday')!;
+        select.value = id;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        await settle(m.element);
+    }
+
+    it("lists a region's holidays over five years and stores the reference", async () => {
+        const m = await publicMode();
+
+        await pickRegion(m, 'CN');
+        const call = m.fake.calls.find((c) => c.method === 'regionHolidays')!;
+        const today = todayIso('Australia/Melbourne');
+        expect(call.args[0]).toBe('CN');
+        expect(call.args[1]).toBe(today);
+        expect(String(call.args[2]).slice(0, 4)).toBe(String(Number(today.slice(0, 4)) + 5));
+        expect(m.$<Select>('uui-select.region-holiday')!.options.map((o) => o.value)).toEqual([
+            'new-year-s-day',
+            'spring-festival',
+        ]);
+
+        await pickHoliday(m, 'spring-festival');
+        expect(m.$<HTMLInputElement>('uui-input[label="Name"]')!.value).toBe('Spring Festival');
+        await m.save();
+
+        expect(m.submit).toHaveBeenCalledTimes(1);
+        expect(m.saved()).toMatchObject({
+            name: 'Spring Festival',
+            regionHoliday: { region: 'CN', id: 'spring-festival' },
+            repeatYearly: false,
+        });
+        expect(m.saved()).not.toHaveProperty('rule');
+    });
+
+    it('does not overwrite a name the editor typed', async () => {
+        const m = await publicMode(baseHoliday({ name: 'Chinese New Year' }));
+
+        await pickRegion(m, 'CN');
+        await pickHoliday(m, 'spring-festival');
+
+        expect(m.$<HTMLInputElement>('uui-input[label="Name"]')!.value).toBe('Chinese New Year');
+    });
+
+    it('replaces a name it filled in itself', async () => {
+        const m = await publicMode();
+
+        await pickRegion(m, 'CN');
+        await pickHoliday(m, 'new-year-s-day');
+        await pickHoliday(m, 'spring-festival');
+
+        expect(m.$<HTMLInputElement>('uui-input[label="Name"]')!.value).toBe('Spring Festival');
+    });
+
+    it('keeps a reference whose holiday is gone, with a warning', async () => {
+        const reference = { region: 'CN', id: 'gone' };
+        const m = await publicMode(baseHoliday({ name: 'Old', regionHoliday: reference }));
+
+        expect(m.element.shadowRoot!.textContent).toContain("This holiday is no longer in that region's list");
+        expect(m.$<Select>('uui-select.region-holiday')!.value).toBe('gone');
+        await m.save();
+
+        expect(m.saved()?.regionHoliday).toEqual(reference);
+    });
+
+    it('needs a holiday before saving', async () => {
+        const m = await publicMode(baseHoliday({ name: 'Something' }));
+
+        await pickRegion(m, 'CN');
+        await m.save();
+
+        expect(m.submit).not.toHaveBeenCalled();
+        expect(m.element.shadowRoot!.textContent).toContain('Choose a region and one of its holidays.');
+    });
+
+    it('previews the reference', async () => {
+        const m = await publicMode();
+
+        await pickRegion(m, 'CN');
+        await pickHoliday(m, 'spring-festival');
+        await m.setInput('uui-input.days-before', '1');
+
+        expect((m.$('ooc-holiday-preview') as HTMLElement & { request: unknown }).request).toEqual({
+            regionHoliday: { region: 'CN', id: 'spring-festival' },
+            daysBefore: 1,
+            daysAfter: 0,
+            years: 3,
+            from: todayIso('Australia/Melbourne'),
+        });
+    });
+
+    it('a new region clears the chosen holiday', async () => {
+        const m = await publicMode();
+
+        await pickRegion(m, 'CN');
+        await pickHoliday(m, 'spring-festival');
+        await pickRegion(m, 'AU/VIC');
+        await m.save();
+
+        expect(m.submit).not.toHaveBeenCalled();
+    });
+});

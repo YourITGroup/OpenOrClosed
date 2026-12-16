@@ -112,6 +112,14 @@ describe('holidays editor: public holidays (#91)', () => {
         ...extra,
     });
 
+    it("names a substitute day's controls after the row, so each control's label is unique", async () => {
+        const { section } = await mountWithRegistry(victoria());
+        const labels = [...section().querySelectorAll('uui-checkbox')].map((box) => box.getAttribute('label'));
+
+        expect(labels).toContain('Observe Boxing Day (substitute)');
+        expect(new Set(labels).size).toBe(labels.length);
+    });
+
     it("lists the region's public holidays, hiding other observances", async () => {
         const { names, fake } = await mountWithRegistry(victoria());
 

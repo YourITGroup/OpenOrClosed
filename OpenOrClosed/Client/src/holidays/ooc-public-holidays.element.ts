@@ -171,16 +171,14 @@ export class OocPublicHolidaysElement extends UmbLitElement {
     #renderRow(row: OocRegionHoliday) {
         const override = overrideFor(this.overrides, row.id);
         const enabled = isRegionHolidayEnabled(row.type, override);
-        const name = override?.name ?? row.name;
+        const baseName = override?.name ?? row.name;
+        // The suffix is part of the name everywhere, so a substitute's controls don't share its holiday's labels.
+        const name = row.substitute ? `${baseName} ${this.localize.term('openOrClosed_substituteSuffix')}` : baseName;
 
         return html`
             <tr class="region-row ${enabled ? '' : 'off'}">
                 <td>
-                    <span class="name"
-                        >${name}${row.substitute
-                            ? ` ${this.localize.term('openOrClosed_substituteSuffix')}`
-                            : nothing}</span
-                    >
+                    <span class="name">${name}</span>
                 </td>
                 <td>${formatIsoDate(this, row.start)}</td>
                 <td>

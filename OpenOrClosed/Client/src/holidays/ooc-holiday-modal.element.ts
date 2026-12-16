@@ -168,6 +168,9 @@ export class OocHolidayModalElement extends UmbModalBaseElement<
                 this._regionOptions = [...holidays]
                     .sort((left, right) => compareDates(left.start, right.start))
                     .filter((holiday) => !seen.has(holiday.id) && seen.add(holiday.id));
+                // A saved reference whose name is still its holiday's own name was filled in, not typed.
+                const chosen = this._regionOptions.find((holiday) => holiday.id === this._regionHoliday?.id);
+                if (chosen && chosen.name === this._name) this.#autoName = chosen.name;
             },
             () => {
                 if (generation !== this.#generation) return;

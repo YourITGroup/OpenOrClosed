@@ -364,6 +364,26 @@ describe('holiday dialog: a public holiday from any region', () => {
         expect(m.$<HTMLInputElement>('uui-input[label="Name"]')!.value).toBe('Spring Festival');
     });
 
+    it("replaces a saved reference's name when it is still the holiday's own name", async () => {
+        const m = await publicMode(
+            baseHoliday({ name: "New Year's Day", regionHoliday: { region: 'CN', id: 'new-year-s-day' } }),
+        );
+
+        await pickHoliday(m, 'spring-festival');
+
+        expect(m.$<HTMLInputElement>('uui-input[label="Name"]')!.value).toBe('Spring Festival');
+    });
+
+    it("keeps a saved reference's renamed name when another holiday is picked", async () => {
+        const m = await publicMode(
+            baseHoliday({ name: 'New Year closure', regionHoliday: { region: 'CN', id: 'new-year-s-day' } }),
+        );
+
+        await pickHoliday(m, 'spring-festival');
+
+        expect(m.$<HTMLInputElement>('uui-input[label="Name"]')!.value).toBe('New Year closure');
+    });
+
     it('keeps a reference whose holiday is gone, with a warning', async () => {
         const reference = { region: 'CN', id: 'gone' };
         const m = await publicMode(baseHoliday({ name: 'Old', regionHoliday: reference }));

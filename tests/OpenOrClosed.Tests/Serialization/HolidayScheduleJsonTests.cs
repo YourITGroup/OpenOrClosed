@@ -129,4 +129,120 @@ public class HolidayScheduleJsonTests
 
         JsonSerializer.Serialize(day, StoredValueJson.Options).Should().Contain("\"day\":2");
     }
+
+    // The spec's example of a value with a region, overrides and the editor's own rule and
+    // region-reference holidays (#91).
+    private const string RegionValue = """
+        {
+          "region": "AU/VIC",
+          "regionHolidays": [
+            { "id": "boxing-day", "enabled": false },
+            { "id": "christmas", "enabled": true, "daysBefore": 1, "daysAfter": 2,
+              "hoursMode": "closed", "hours": [] }
+          ],
+          "holidays": [
+            { "name": "Easter long weekend", "rule": "easter -2 P4D", "daysAfter": 0,
+              "hoursMode": "closed", "hours": [] },
+            { "name": "Chinese New Year", "regionHoliday": { "region": "CN", "id": "spring-festival" },
+              "hoursMode": "default", "hours": [] }
+          ],
+          "defaultHours": []
+        }
+        """;
+
+    [Fact]
+    public void SpecExample_RoundTripsRegionOverridesAndOwnRuleHolidays()
+    {
+        var schedule = Read(RegionValue);
+
+        schedule.Region.Should().Be("AU/VIC");
+        schedule.RegionHolidays.Should().HaveCount(2);
+        schedule.RegionHolidays[0].Id.Should().Be("boxing-day");
+        schedule.RegionHolidays[0].Enabled.Should().BeFalse();
+        schedule.RegionHolidays[1].Enabled.Should().BeTrue();
+        schedule.RegionHolidays[1].DaysBefore.Should().Be(1);
+        schedule.RegionHolidays[1].DaysAfter.Should().Be(2);
+        schedule.RegionHolidays[1].HoursMode.Should().Be(HolidayHoursMode.Closed);
+
+        schedule.Holidays[0].Rule.Should().Be("easter -2 P4D");
+        schedule.Holidays[0].RegionHoliday.Should().BeNull();
+        schedule.Holidays[1].RegionHoliday!.Region.Should().Be("CN");
+        schedule.Holidays[1].RegionHoliday!.Id.Should().Be("spring-festival");
+    }
+
+    [Fact]
+    public void Override_WithoutEnabledOrMode_LeavesTheTypeToDecide()
+    {
+        var schedule = Read("""{ "regionHolidays": [ { "id": "christmas-day" } ] }""");
+
+        schedule.RegionHolidays[0].Enabled.Should().BeNull();
+        schedule.RegionHolidays[0].HoursMode.Should().Be(HolidayHoursMode.Default);
+        schedule.RegionHolidays[0].Hours.Should().NotBeNull().And.BeEmpty();
+    }
+
+    [Fact]
+    public void ExistingValue_LoadsWithEmptyNewFields()
+    {
+        var schedule = Read(StoredValue);
+
+        schedule.Region.Should().BeNull();
+        schedule.RegionHolidays.Should().NotBeNull().And.BeEmpty();
+        schedule.Holidays.Should().AllSatisfy(holiday =>
+        {
+            holiday.Rule.Should().BeNull();
+            holiday.RegionHoliday.Should().BeNull();
+            holiday.DaysBefore.Should().Be(0);
+            holiday.DaysAfter.Should().Be(0);
+        });
+    }
+
+    [Fact]
+    public void ExistingHoliday_SerialisesWithoutNewKeys()
+    {
+        var json = JsonSerializer.Serialize(new Holiday
+        {
+            Name = "Stocktake", Start = new DateOnly(2027, 2, 3), End = new DateOnly(2027, 2, 5),
+        });
+
+        json.Should().NotContain("\"rule\"")
+            .And.NotContain("\"regionHoliday\"")
+            .And.NotContain("\"daysBefore\"")
+            .And.NotContain("\"daysAfter\"");
+    }
+
+    [Fact]
+    public void Schedule_AlwaysWritesUpcoming_AndOmitsNullRegion()
+    {
+        var json = JsonSerializer.Serialize(new HolidaySchedule());
+
+        json.Should().Contain("\"upcoming\":[]").And.NotContain("\"region\"");
+    }
+
+    [Fact]
+    public void ResolvedHoliday_WritesSourceInCamelCase_AndHidesInternals()
+    {
+        var json = JsonSerializer.Serialize(new ResolvedHoliday
+        {
+            Name = "Good Friday",
+            Start = new DateOnly(2027, 3, 26),
+            End = new DateOnly(2027, 3, 26),
+            Source = HolidaySource.Region,
+            Id = "good-friday",
+            Rank = 3,
+        });
+
+        json.Should().Contain("\"source\":\"region\"")
+            .And.Contain("\"id\":\"good-friday\"")
+            .And.Contain("\"start\":\"2027-03-26\"")
+            .And.NotContainEquivalentOf("rank")
+            .And.NotContainEquivalentOf("isFixed");
+    }
+
+    [Fact]
+    public void ResolvedHoliday_OwnFixed_WritesANullId()
+    {
+        var json = JsonSerializer.Serialize(new ResolvedHoliday { Name = "Stocktake", Source = HolidaySource.Own });
+
+        json.Should().Contain("\"source\":\"own\"").And.Contain("\"id\":null");
+    }
 }

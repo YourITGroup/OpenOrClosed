@@ -36,4 +36,30 @@ public sealed class Holiday
     /// <summary>Ignored unless <see cref="HoursMode"/> is <see cref="HolidayHoursMode.Custom"/>.</summary>
     [JsonPropertyName("hours")]
     public IReadOnlyList<HoursRange> Hours { get; init; } = [];
+
+    /// <summary>
+    /// A HolidayRules engine rule string, such as <c>easter -2 P4D</c> or <c>last sunday in every month</c>.
+    /// When present, <see cref="Start"/>, <see cref="End"/> and <see cref="RepeatYearly"/> are ignored.
+    /// </summary>
+    [JsonPropertyName("rule")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Rule { get; init; }
+
+    /// <summary>
+    /// A holiday picked from any region's list. When present, the dates come from the registry, and
+    /// <see cref="Start"/>, <see cref="End"/>, <see cref="RepeatYearly"/> and <see cref="Rule"/> are ignored.
+    /// </summary>
+    [JsonPropertyName("regionHoliday")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RegionHolidayReference? RegionHoliday { get; init; }
+
+    /// <summary>Extra days added before every occurrence, whatever kind of holiday this is.</summary>
+    [JsonPropertyName("daysBefore")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int DaysBefore { get; init; }
+
+    /// <summary>Extra days added after every occurrence, whatever kind of holiday this is.</summary>
+    [JsonPropertyName("daysAfter")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int DaysAfter { get; init; }
 }

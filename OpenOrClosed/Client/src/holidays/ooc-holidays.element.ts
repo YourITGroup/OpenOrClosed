@@ -21,9 +21,20 @@ import { OocTimeZoneSourceController, type OocTimeZoneState } from '../time-zone
 import '../time-zone/ooc-time-zone-line.element.js';
 import './ooc-public-holidays.element.js';
 import {
+    findRegion,
+    OOC_HOLIDAY_REGISTRY_CONTEXT,
+    type OocHolidayPreview,
+    type OocHolidayPreviewRequest,
+    type OocHolidayRegistryApi,
+    type OocRegion,
+} from '../holiday-registry/holiday-registry.js';
+import { formatIsoDate, formatIsoRange } from './format-date.js';
+import { parseRule, WEEKDAYS, type RuleModel } from './rule.js';
+import {
     duplicateHoliday,
     emptyHoliday,
     formatDateRange,
+    holidayKind,
     isExpired,
     sanitizeSchedule,
     sortHolidays,
@@ -52,6 +63,131 @@ export class OocHolidaysElement extends UmbLitElement implements UmbPropertyEdit
     private _zoneState: OocTimeZoneState = { source: 'none', settled: true };
 
     private _zoneSource = new OocTimeZoneSourceController(this, (state) => (this._zoneState = state));
+
+    @state()
+    private _regionTree?: OocRegion[];
+
+    #registry?: OocHolidayRegistryApi;
+    /** Next dates of rule and reference rows, by request; null when the request failed. */
+    #previews = new Map<string, OocHolidayPreview | null>();
+    #pending = new Set<string>();
+
+    constructor() {
+        super();
+        this.consumeContext(OOC_HOLIDAY_REGISTRY_CONTEXT, (registry) => {
+            this.#registry = registry;
+            registry?.regions().then(
+                (tree) => (this._regionTree = tree),
+                () => {
+                    // Region names fall back to the path.
+                },
+            );
+            this.requestUpdate();
+        });
+    }
+
+    /** What to ask the server for a rule or reference row: its next dates, a year ahead. */
+    private _previewRequest(holiday: Holiday, today: string): OocHolidayPreviewRequest | null {
+        const kind = holidayKind(holiday);
+        if (kind === 'fixed') return null;
+        return {
+            ...(kind === 'rule' ? { rule: holiday.rule } : { regionHoliday: holiday.regionHoliday }),
+            daysBefore: holiday.daysBefore ?? 0,
+            daysAfter: holiday.daysAfter ?? 0,
+            years: 1,
+            from: today,
+        };
+    }
+
+    protected override updated(changed: PropertyValues<this>) {
+        super.updated(changed);
+        const registry = this.#registry;
+        if (!registry) return;
+
+        const today = this._today();
+        for (const holiday of this._schedule.holidays) {
+            const request = this._previewRequest(holiday, today);
+            if (!request) continue;
+            const key = JSON.stringify(request);
+            if (this.#previews.has(key) || this.#pending.has(key)) continue;
+
+            this.#pending.add(key);
+            registry.preview(request).then(
+                (result) => this.#previewDone(key, result),
+                () => this.#previewDone(key, null),
+            );
+        }
+    }
+
+    #previewDone(key: string, result: OocHolidayPreview | null) {
+        this.#pending.delete(key);
+        this.#previews.set(key, result);
+        this.requestUpdate();
+    }
+
+    private _previewOf(holiday: Holiday, today: string): OocHolidayPreview | null | undefined {
+        const request = this._previewRequest(holiday, today);
+        return request ? this.#previews.get(JSON.stringify(request)) : undefined;
+    }
+
+    private _monthName(month: number): string {
+        return this.localize.date(`2026-${String(month).padStart(2, '0')}-01T00:00:00Z`, { month: 'long', timeZone: 'UTC' });
+    }
+
+    private _weekdayName(weekday: string): string {
+        // 5 January 2026 is a Monday.
+        const day = 5 + WEEKDAYS.indexOf(weekday as never);
+        return this.localize.date(`2026-01-${String(day).padStart(2, '0')}T00:00:00Z`, { weekday: 'long', timeZone: 'UTC' });
+    }
+
+    private _describeRule(model: RuleModel): string {
+        switch (model.kind) {
+            case 'date':
+                return this.localize.term('openOrClosed_repeatsDate', model.day, this._monthName(model.month));
+            case 'easter':
+                return model.offset === 0
+                    ? this.localize.term('openOrClosed_repeatsEasterSunday')
+                    : this.localize.term('openOrClosed_repeatsEaster', model.offset);
+            case 'weekday':
+                return this.localize.term(
+                    'openOrClosed_repeatsWeekday',
+                    this.localize.term(model.nth === 'last' ? 'openOrClosed_repeatsLast' : `openOrClosed_repeatsOrdinal${model.nth}`),
+                    this._weekdayName(model.weekday),
+                    model.month === 'every'
+                        ? this.localize.term('openOrClosed_repeatsEveryMonth')
+                        : this._monthName(model.month),
+                );
+            case 'everyWeeks':
+                return this.localize.term('openOrClosed_repeatsEveryWeeks', model.weeks, formatIsoDate(this, model.since));
+        }
+    }
+
+    /** The Repeats column: yes or no for fixed dates, the rule in words, or where a reference is from. */
+    private _repeatsText(holiday: Holiday): string {
+        switch (holidayKind(holiday)) {
+            case 'rule': {
+                const model = parseRule(holiday.rule!);
+                return model ? this._describeRule(model) : this.localize.term('openOrClosed_repeatsRule', holiday.rule!);
+            }
+            case 'regionHoliday': {
+                const path = holiday.regionHoliday!.region;
+                const name = (this._regionTree && findRegion(this._regionTree, path)?.name) ?? path;
+                return this.localize.term('openOrClosed_repeatsFromRegion', name);
+            }
+            default:
+                return this.localize.term(holiday.repeatYearly ? 'general_yes' : 'general_no');
+        }
+    }
+
+    /** The Dates column: the stored dates, or a rule's or reference's next occurrence from the server. */
+    private _datesText(holiday: Holiday, today: string): string {
+        if (holidayKind(holiday) === 'fixed') return formatDateRange(holiday);
+
+        const preview = this._previewOf(holiday, today);
+        if (preview === undefined) return '…';
+        const next = preview?.status === 'ok' ? preview.occurrences[0] : undefined;
+        return next ? formatIsoRange(this, next.start, next.end) : '—';
+    }
 
     protected override willUpdate(changed: PropertyValues<this>) {
         super.willUpdate(changed);
@@ -337,6 +473,9 @@ export class OocHolidaysElement extends UmbLitElement implements UmbPropertyEdit
             clip: rect(0 0 0 0);
             white-space: nowrap;
         }
+        .warning {
+            color: var(--uui-color-warning-emphasis, var(--uui-color-warning));
+        }
         .empty {
             padding: var(--uui-size-space-4) 0;
             color: var(--uui-color-text-alt);
@@ -395,9 +534,12 @@ export class OocHolidaysElement extends UmbLitElement implements UmbPropertyEdit
                     ${expired
                         ? html` <em>${this.localize.term('openOrClosed_expiredSuffix')}</em>`
                         : ''}
+                    ${this._previewOf(holiday, today)?.status === 'missing'
+                        ? html`<div class="warning">${this.localize.term('openOrClosed_regionHolidayMissing')}</div>`
+                        : ''}
                 </td>
-                <td>${formatDateRange(holiday)}</td>
-                <td>${this.localize.term(holiday.repeatYearly ? 'general_yes' : 'general_no')}</td>
+                <td>${this._datesText(holiday, today)}</td>
+                <td>${this._repeatsText(holiday)}</td>
                 <td><span class="pill">${this._hoursSummary(holiday)}</span></td>
                 <!--
                   stopPropagation is not optional: the <tr> opens the holiday sidebar on click, so

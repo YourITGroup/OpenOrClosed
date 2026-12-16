@@ -125,7 +125,25 @@ export default {
         addHoliday: 'Add holiday',
         removeExpired: 'Remove expired',
         columnDates: 'Dates',
-        columnYearly: 'Yearly',
+        columnYearly: 'Repeats',
+        repeatsDate: (day: number, month: string) => `Every year on ${day} ${month}`,
+        repeatsEasterSunday: 'Easter Sunday',
+        repeatsEaster: (offset: number) => {
+            const days = Math.abs(offset);
+            return `${days} ${days === 1 ? 'day' : 'days'} ${offset < 0 ? 'before' : 'after'} Easter`;
+        },
+        repeatsWeekday: (which: string, weekday: string, month: string) => `${which} ${weekday} of ${month}`,
+        repeatsOrdinal1: 'First',
+        repeatsOrdinal2: 'Second',
+        repeatsOrdinal3: 'Third',
+        repeatsOrdinal4: 'Fourth',
+        repeatsOrdinal5: 'Fifth',
+        repeatsLast: 'Last',
+        repeatsEveryMonth: 'every month',
+        repeatsEveryWeeks: (weeks: number, since: string) =>
+            weeks === 1 ? `Every week from ${since}` : `Every ${weeks} weeks from ${since}`,
+        repeatsRule: (rule: string) => `Rule: ${rule}`,
+        repeatsFromRegion: (name: string) => `From ${name}'s public holidays`,
         columnHours: 'Hours',
         expiredSuffix: '(Expired)',
         hoursClosed: 'Closed',

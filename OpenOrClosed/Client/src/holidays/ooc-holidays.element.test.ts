@@ -274,3 +274,140 @@ describe('holidays editor: public holidays (#91)', () => {
         expect(row('Christmas Day').querySelector('.edit')).not.toBeNull();
     });
 });
+
+describe('holidays editor: rule and region-reference rows (#91)', () => {
+    const own = (name: string, extra: Partial<Holiday>): Holiday => ({ ...holiday('2026-01-01'), name, ...extra });
+
+    const preview: FakeRegistryOptions['preview'] = (request) => {
+        if (request.regionHoliday?.id === 'gone') return { status: 'missing', reason: null, occurrences: [] };
+        if (request.rule === 'last sunday in every month') {
+            return { status: 'ok', reason: null, occurrences: [{ start: '2026-12-27', end: '2026-12-27' }] };
+        }
+        if (request.rule === 'easter -2') {
+            return { status: 'ok', reason: null, occurrences: [{ start: '2027-03-26', end: '2027-03-29' }] };
+        }
+        return { status: 'ok', reason: null, occurrences: [] };
+    };
+
+    async function mountList(holidays: Holiday[], registry: FakeRegistryOptions = { preview }) {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-12-20T00:00:00Z'));
+        const parent = document.createElement('div');
+        document.body.appendChild(parent);
+        const fake = provideFakeRegistry(parent, registry);
+        const mounted = await mount<OocHolidaysElement>(TAG, {
+            value: { defaultHours: [], holidays },
+            config: { timeZone: 'Australia/Melbourne' },
+            parent,
+        });
+        await settle(mounted.element, 6);
+
+        const cells = (name: string) => {
+            const row = mounted
+                .$$<HTMLTableRowElement>('tr.row')
+                .find((tr) => tr.querySelector('.row-action')!.textContent!.trim() === name)!;
+            return [...row.querySelectorAll('td')].map((td) => td.textContent!.replace(/\s+/g, ' ').trim());
+        };
+        return { ...mounted, fake, cells };
+    }
+
+    it('heads the column Repeats', async () => {
+        const { $$ } = await mountList([own('Stocktake', {})]);
+
+        expect($$('th').map((th) => th.textContent!.trim())).toContain('Repeats');
+    });
+
+    it('describes a weekday rule in words with its next date', async () => {
+        const { cells } = await mountList([own('Market', { rule: 'last sunday in every month' })]);
+
+        expect(cells('Market')[2]).toBe('Last Sunday of every month');
+        expect(cells('Market')[1]).toMatch(/Dec 27, 2026|27 Dec 2026/);
+    });
+
+    it('describes Easter offsets and dates', async () => {
+        const { cells } = await mountList([
+            own('Easter', { rule: 'easter -2' }),
+            own('Sunday', { rule: 'easter' }),
+            own('Monday', { rule: 'easter 1' }),
+            own('Boxing', { rule: '12-26' }),
+            own('Fortnight', { rule: 'every 2 weeks since 2027-01-07' }),
+        ]);
+
+        expect(cells('Easter')[2]).toBe('2 days before Easter');
+        expect(cells('Easter')[1]).toMatch(/Mar 26, 2027|26 Mar 2027/);
+        expect(cells('Sunday')[2]).toBe('Easter Sunday');
+        expect(cells('Monday')[2]).toBe('1 day after Easter');
+        expect(cells('Boxing')[2]).toBe('Every year on 26 December');
+        expect(cells('Fortnight')[2]).toMatch(/^Every 2 weeks from (Thu, Jan 7, 2027|Thu 7 Jan 2027)$/);
+    });
+
+    it('shows a custom rule as it is, and a missing next date as —', async () => {
+        const { cells } = await mountList([own('Odd', { rule: 'easter -2 P4D' })]);
+
+        expect(cells('Odd')[2]).toBe('Rule: easter -2 P4D');
+        expect(cells('Odd')[1]).toBe('—');
+    });
+
+    it("names the region a reference comes from", async () => {
+        const { cells } = await mountList([own('CNY', { regionHoliday: { region: 'CN', id: 'spring-festival' } })]);
+
+        expect(cells('CNY')[2]).toBe("From China's public holidays");
+    });
+
+    it('warns under the name when the referenced holiday is gone', async () => {
+        const { cells } = await mountList([own('Old', { regionHoliday: { region: 'CN', id: 'gone' } })]);
+
+        expect(cells('Old')[0]).toContain("This holiday is no longer in that region's list");
+    });
+
+    it('asks once per row, a year ahead', async () => {
+        const { fake, element } = await mountList([own('Market', { rule: 'last sunday in every month', daysAfter: 1 })]);
+        element.requestUpdate();
+        await settle(element);
+
+        const previews = fake.calls.filter((call) => call.method === 'preview');
+        expect(previews).toHaveLength(1);
+        expect(previews[0].args[0]).toEqual({
+            rule: 'last sunday in every month',
+            daysBefore: 0,
+            daysAfter: 1,
+            years: 1,
+            from: '2026-12-20',
+        });
+    });
+
+    it('Remove expired keeps rule and reference holidays', async () => {
+        const { $$, element } = await mountList([
+            own('Gone', { start: '2025-01-01', end: '2025-01-01' }),
+            own('Market', { rule: 'last sunday in every month', start: '2000-01-01', end: '2000-01-01' }),
+            own('CNY', { regionHoliday: { region: 'CN', id: 'spring-festival' }, start: '2000-01-01', end: '2000-01-01' }),
+        ]);
+
+        $$('uui-button').find((button) => button.textContent!.includes('Remove expired'))!.click();
+        await settle(element);
+
+        expect((element.value as HolidaySchedule).holidays.map((h) => h.name).sort()).toEqual(['CNY', 'Market']);
+    });
+
+    it('a failing registry shows — and the fixed rows still work', async () => {
+        const { cells, changes } = await mountList(
+            [own('Market', { rule: 'last sunday in every month' }), own('Stocktake', { start: '2026-12-29', end: '2026-12-30' })],
+            { fail: true },
+        );
+
+        expect(cells('Market')[1]).toBe('—');
+        expect(cells('Market')[2]).toBe('Last Sunday of every month');
+        expect(cells('Stocktake')[1]).toBe('2026-12-29 – 2026-12-30');
+        expect(changes()).toBe(0);
+    });
+
+    it('loading the list marks nothing changed', async () => {
+        const { changes } = await mountList([
+            own('Market', { rule: 'last sunday in every month' }),
+            own('CNY', { regionHoliday: { region: 'CN', id: 'spring-festival' } }),
+        ]);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        expect(changes()).toBe(0);
+    });
+});

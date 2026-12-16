@@ -70,6 +70,17 @@ export default {
         overrideObserved: (id: string) => `${id}: observed`,
         overrideNotObserved: (id: string) => `${id}: not observed`,
         overrideChanged: (id: string) => `${id}: hours or days changed`,
+        // Holiday dialog: extra days and the date preview
+        fieldDates: 'Dates',
+        regionModeHint: 'Dates come from the public holiday list. You can add extra days and set the hours.',
+        daysBefore: 'Extra days before',
+        daysAfter: 'Extra days after',
+        previewHeading: 'Next dates',
+        previewNone: 'No dates in the next three years.',
+        previewInvalid: (reason: string) => `This rule can't be worked out: ${reason}`,
+        previewUnsupported: (reason: string) => `The installed HolidayRules engine doesn't support this rule yet: ${reason}`,
+        regionHolidayMissing:
+            "This holiday is no longer in that region's list, so it has no dates. It is kept in case it returns.",
         registryUnavailable: "Public holiday data couldn't be loaded. What is saved is shown; try again later.",
 
         settingTimeZones: 'Time zones',

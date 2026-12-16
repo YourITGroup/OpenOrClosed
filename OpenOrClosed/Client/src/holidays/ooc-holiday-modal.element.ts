@@ -3,12 +3,15 @@ import { UmbModalBaseElement, umbOpenModal } from '@umbraco-cms/backoffice/modal
 import { formatRange, sanitizeRanges, type HoursRange } from '../timeline/time-range.js';
 import { OOC_RANGE_MODAL } from '../timeline/range-modal.token.js';
 import '../timeline/ooc-timeline.element.js';
+import { formatIsoRange } from './format-date.js';
 import {
+    MAX_WIDENING_DAYS,
     emptyHoliday,
     endFollowingStart,
     holidayConsistencyError,
     todayIso,
     validateHoliday,
+    type Holiday,
     type HolidayError,
     type HolidayHoursMode,
 } from './holiday.js';
@@ -35,6 +38,8 @@ export class OocHolidayModalElement extends UmbModalBaseElement<
     @state() private _repeatYearly = false;
     @state() private _hoursMode: HolidayHoursMode = 'default';
     @state() private _hours: HoursRange[] = [];
+    @state() private _daysBefore = 0;
+    @state() private _daysAfter = 0;
     @state() private _error: HolidayError | null = null;
 
     /** The modal manager sets `data` asynchronously, so seed the fields the first time it arrives. */
@@ -53,11 +58,18 @@ export class OocHolidayModalElement extends UmbModalBaseElement<
         this._repeatYearly = holiday.repeatYearly;
         this._hoursMode = holiday.hoursMode;
         this._hours = sanitizeRanges(holiday.hours);
+        this._daysBefore = holiday.daysBefore ?? 0;
+        this._daysAfter = holiday.daysAfter ?? 0;
         this.#seeded = true;
     }
 
-    private get _current() {
-        return {
+    /** One of the chosen region's holidays: name and dates are the registry's, read-only. */
+    private get _regionMode(): boolean {
+        return !!this.data?.region;
+    }
+
+    private get _current(): Holiday {
+        const holiday: Holiday = {
             name: this._name,
             start: this._start,
             end: this._end,
@@ -65,6 +77,15 @@ export class OocHolidayModalElement extends UmbModalBaseElement<
             hoursMode: this._hoursMode,
             hours: this._hours,
         };
+        if (this._daysBefore > 0) holiday.daysBefore = this._daysBefore;
+        if (this._daysAfter > 0) holiday.daysAfter = this._daysAfter;
+        return holiday;
+    }
+
+    /** A whole number of days, 0-366; anything unusable is 0. */
+    private _days(raw: string): number {
+        const value = Math.trunc(Number(raw));
+        return Number.isFinite(value) ? Math.min(MAX_WIDENING_DAYS, Math.max(0, value)) : 0;
     }
 
     private _setStart(value: string) {
@@ -161,6 +182,54 @@ export class OocHolidayModalElement extends UmbModalBaseElement<
         `;
     }
 
+    private _renderDays() {
+        return html`
+            <div class="field dates">
+                <div>
+                    <div class="label">${this.localize.term('openOrClosed_daysBefore')}</div>
+                    <uui-input
+                        class="days-before"
+                        type="number"
+                        min="0"
+                        max=${MAX_WIDENING_DAYS}
+                        .value=${String(this._daysBefore)}
+                        label=${this.localize.term('openOrClosed_daysBefore')}
+                        @input=${(e: Event) => (this._daysBefore = this._days((e.target as HTMLInputElement).value))}>
+                    </uui-input>
+                </div>
+                <div>
+                    <div class="label">${this.localize.term('openOrClosed_daysAfter')}</div>
+                    <uui-input
+                        class="days-after"
+                        type="number"
+                        min="0"
+                        max=${MAX_WIDENING_DAYS}
+                        .value=${String(this._daysAfter)}
+                        label=${this.localize.term('openOrClosed_daysAfter')}
+                        @input=${(e: Event) => (this._daysAfter = this._days((e.target as HTMLInputElement).value))}>
+                    </uui-input>
+                </div>
+            </div>
+        `;
+    }
+
+    /** Region mode: what the registry says, as text. */
+    private _renderRegionHoliday() {
+        const region = this.data!.region!;
+        return html`
+            <div class="field">
+                <div class="label">${this.localize.term('general_name')}</div>
+                <div class="region-name">${region.name}</div>
+            </div>
+            <div class="field">
+                <div class="label">${this.localize.term('openOrClosed_fieldDates')}</div>
+                <div class="region-dates">${formatIsoRange(this, region.start, region.end)}</div>
+                <div class="hint">${this.localize.term('openOrClosed_regionModeHint')}</div>
+            </div>
+            ${this._renderDays()}
+        `;
+    }
+
     private _renderDefaultHint() {
         const ranges = sanitizeRanges(this.data?.defaultHours);
         const use24Hour = this.data?.use24Hour ?? true;
@@ -175,10 +244,8 @@ export class OocHolidayModalElement extends UmbModalBaseElement<
         </div>`;
     }
 
-    render() {
+    private _renderOwnFields() {
         return html`
-            <umb-body-layout headline=${this._name || this.localize.term('openOrClosed_holiday')}>
-                <uui-box>
                     <div class="field">
                         <div class="label">${this.localize.term('general_name')}</div>
                         <uui-input
@@ -229,6 +296,15 @@ export class OocHolidayModalElement extends UmbModalBaseElement<
                         </div>
                     </div>
 
+        `;
+    }
+
+    render() {
+        return html`
+            <umb-body-layout headline=${this._name || this.localize.term('openOrClosed_holiday')}>
+                <uui-box>
+                    ${this._regionMode ? this._renderRegionHoliday() : this._renderOwnFields()}
+
                     ${this._renderHoursMode()}
                     ${this._hoursMode === 'default' ? this._renderDefaultHint() : ''}
                     ${this._hoursMode === 'custom'
@@ -250,14 +326,16 @@ export class OocHolidayModalElement extends UmbModalBaseElement<
                         : ''}
                 </uui-box>
 
-                <uui-button
-                    slot="actions"
-                    look="secondary"
-                    color="danger"
-                    label=${this.localize.term('general_remove')}
-                    @click=${this._remove}>
-                    ${this.localize.term('general_remove')}
-                </uui-button>
+                ${this._regionMode
+                    ? ''
+                    : html`<uui-button
+                          slot="actions"
+                          look="secondary"
+                          color="danger"
+                          label=${this.localize.term('general_remove')}
+                          @click=${this._remove}>
+                          ${this.localize.term('general_remove')}
+                      </uui-button>`}
                 <uui-button
                     slot="actions"
                     look="secondary"

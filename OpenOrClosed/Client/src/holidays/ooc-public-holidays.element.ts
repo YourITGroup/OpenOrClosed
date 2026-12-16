@@ -9,6 +9,7 @@ import {
 } from '../holiday-registry/holiday-registry.js';
 import '../holiday-registry/ooc-region-picker.element.js';
 import { OOC_HOLIDAY_MODAL } from './holiday-modal.token.js';
+import { formatIsoDate } from './format-date.js';
 import {
     addDays,
     compareDates,
@@ -27,17 +28,6 @@ function firstOccurrences(holidays: OocRegionHoliday[], today: string): OocRegio
         .filter((holiday) => compareDates(holiday.end, today) >= 0)
         .sort((left, right) => compareDates(left.start, right.start))
         .filter((holiday) => !seen.has(holiday.id) && seen.add(holiday.id));
-}
-
-/** A date as the editor reads it, e.g. "Fri 25 Dec 2026". Formatted at UTC midnight, so it can't shift a day. */
-export function formatIsoDate(element: UmbLitElement, iso: string): string {
-    return element.localize.date(`${iso}T00:00:00Z`, {
-        weekday: 'short',
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        timeZone: 'UTC',
-    });
 }
 
 /**

@@ -11,6 +11,7 @@ export default {
         weeklyHoursLabel: 'Weekly Hours',
         holidaysLabel: 'Holidays',
         presetHoursLabel: 'Preset Hours',
+        holidayRegionLabel: 'Holiday Region',
         timeZoneLabel: 'Time Zone',
         timeZoneNotAllowed: 'not allowed',
 
@@ -40,6 +41,18 @@ export default {
         settingPresetHours: 'Preset Hours',
         settingPresetHoursDescription:
             'Blocks of hours you can add to a day in one click. On Holidays this is a pattern held in the data type — not the Default holiday hours this node falls back to. Leave it empty to add hours one block at a time.',
+        settingDefaultRegion: 'Default Region',
+        settingDefaultRegionDescription:
+            "The region a new value starts with, so editors on a single-country site needn't choose. Editors can change it per value.",
+
+        // Region picker
+        regionCountry: 'Country',
+        regionState: 'State or region',
+        regionSubregion: 'Region',
+        regionWhole: (name: string) => `All of ${name}`,
+        regionNone: 'No region',
+        regionUnknown: (path: string) => `${path} (not in the holiday data)`,
+        registryUnavailable: "Public holiday data couldn't be loaded. What is saved is shown; try again later.",
 
         settingTimeZones: 'Time zones',
         settingTimeZonesDescription: 'The time zones an editor can choose from. Leave on all to offer every zone.',

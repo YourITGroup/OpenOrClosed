@@ -95,7 +95,8 @@ public class HolidaysConverter : PropertyValueConverterBase, IDeliveryApiPropert
             zone?.Id,
             calendar,
             calendar is null ? null : Languages(),
-            logger);
+            logger,
+            DataTypeConfig.Text(propertyType, Constants.PropertyEditors.PreValues.DefaultRegion));
     }
 
     // The request's culture first, then the site's default; the calendar falls back to each
@@ -118,6 +119,9 @@ public class HolidaysConverter : PropertyValueConverterBase, IDeliveryApiPropert
     /// last year to 31 December next year: <see cref="HolidaySchedule.Resolved"/> gets the entries
     /// the matching code needs and <see cref="HolidaySchedule.Upcoming"/> those from today to a year
     /// ahead.
+    /// <para>A value with no <c>region</c> of its own takes <paramref name="defaultRegion"/>, the data
+    /// type's Default region; <c>""</c> is an explicit "no region" and is kept. The editor never
+    /// writes the default into the value, so opening a document doesn't mark it changed.</para>
     /// </remarks>
     internal static HolidaySchedule Project(
         HolidaySchedule? stored,
@@ -126,11 +130,19 @@ public class HolidaysConverter : PropertyValueConverterBase, IDeliveryApiPropert
         string? timeZone = null,
         IHolidayCalendar? calendar = null,
         IReadOnlyList<string>? languages = null,
-        ILogger? logger = null)
+        ILogger? logger = null,
+        string? defaultRegion = null)
     {
+        var fallbackRegion = string.IsNullOrWhiteSpace(defaultRegion) ? null : defaultRegion.Trim();
+
         if (stored is null)
         {
-            return new HolidaySchedule { TimeZone = timeZone };
+            if (fallbackRegion is null)
+            {
+                return new HolidaySchedule { TimeZone = timeZone };
+            }
+
+            stored = new HolidaySchedule();
         }
 
         IEnumerable<Holiday> holidays = (stored.Holidays ?? []).Where(holiday => holiday is not null);
@@ -143,7 +155,7 @@ public class HolidaysConverter : PropertyValueConverterBase, IDeliveryApiPropert
         var projected = new HolidaySchedule
         {
             TimeZone = timeZone,
-            Region = stored.Region,
+            Region = stored.Region ?? fallbackRegion,
             RegionHolidays =
             [
                 .. (stored.RegionHolidays ?? []).Where(entry => entry is not null).Select(entry => new RegionHolidayOverride

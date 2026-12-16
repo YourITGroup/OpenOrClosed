@@ -363,6 +363,59 @@ public class HolidaysDeliveryApiRegionTests(CalendarFixture fixture) : IClassFix
         }),
     ];
 
+    private HolidaySchedule ProjectWithDefault(HolidaySchedule? stored, string? defaultRegion) =>
+        HolidaysConverter.Project(stored, true, Today, Melbourne, fixture.Calendar.Calendar, English, defaultRegion: defaultRegion);
+
+    [Fact]
+    public void Project_UsesTheDefaultRegion_WhenTheValueHasNone()
+    {
+        var projected = ProjectWithDefault(new HolidaySchedule(), "AU/VIC");
+
+        projected.Region.Should().Be("AU/VIC");
+        projected.Upcoming.Should().Contain(u => u.Id == "christmas-day" && u.Start == D("2026-12-25"));
+    }
+
+    [Fact]
+    public void Project_EmptyRegion_MeansNone_EvenWithADefault()
+    {
+        var projected = ProjectWithDefault(new HolidaySchedule { Region = "" }, "AU/VIC");
+
+        projected.Region.Should().BeEmpty();
+        projected.Upcoming.Should().NotContain(u => u.Source == HolidaySource.Region);
+    }
+
+    [Fact]
+    public void Project_NullValue_WithDefaultRegion_GetsTheRegionsHolidays()
+    {
+        var projected = ProjectWithDefault(null, "AU/VIC");
+
+        projected.Region.Should().Be("AU/VIC");
+        projected.Upcoming.Should().Contain(u => u.Id == "christmas-day");
+    }
+
+    [Fact]
+    public void Project_BlankDefaultRegion_IsIgnored()
+    {
+        ProjectWithDefault(new HolidaySchedule(), "  ").Region.Should().BeNull();
+    }
+
+    [Fact]
+    public void ConvertIntermediate_ReadsDefaultRegionFromTheDataType()
+    {
+        var converter = new HolidaysConverter(null, fixture.Calendar.Calendar);
+        var propertyType = PropertyTypeStub.For(
+            HolidaysPropertyEditor.EditorAlias,
+            new Dictionary<string, object> { [PreValues.DefaultRegion] = "AU/VIC" });
+        var owner = PublishedElementStub.For();
+
+        var value = (HolidaySchedule)converter.ConvertIntermediateToDeliveryApiObject(
+            owner, propertyType, PropertyCacheLevel.None,
+            converter.ConvertSourceToIntermediate(owner, propertyType, "{\"holidays\":[]}", false), false, false)!;
+
+        value.Region.Should().Be("AU/VIC");
+        value.Upcoming.Should().Contain(u => u.Id == "christmas-day");
+    }
+
     [Fact]
     public void Project_ResolvesRegionHolidays_IntoUpcomingAndResolved()
     {

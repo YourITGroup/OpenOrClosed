@@ -29,3 +29,16 @@ if (!('attachInternals' in HTMLElement.prototype)) {
         },
     });
 }
+
+/**
+ * The package's English dictionary, registered as the backoffice does (keys flattened to
+ * `openOrClosed_<key>`), so components render real text and a test can assert what an editor reads.
+ */
+import { umbLocalizationManager } from '@umbraco-cms/backoffice/localization-api';
+import en from '../localization/en.js';
+
+umbLocalizationManager.registerLocalization({
+    $code: 'en',
+    $dir: 'ltr',
+    ...Object.fromEntries(Object.entries(en.openOrClosed).map(([key, value]) => [`openOrClosed_${key}`, value])),
+} as never);

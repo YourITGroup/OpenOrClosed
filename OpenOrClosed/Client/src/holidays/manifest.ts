@@ -36,6 +36,12 @@ export const manifests: Array<UmbExtensionManifest> = [
                         propertyEditorUiAlias: 'OpenOrClosed.PropertyEditorUi.PresetHours',
                     },
                     {
+                        alias: 'defaultRegion',
+                        label: '#openOrClosed_settingDefaultRegion',
+                        description: '{#openOrClosed_settingDefaultRegionDescription}',
+                        propertyEditorUiAlias: 'OpenOrClosed.PropertyEditorUi.HolidayRegion',
+                    },
+                    {
                         alias: 'timeZone',
                         label: '#openOrClosed_settingTimeZone',
                         description: '{#openOrClosed_settingTimeZoneDescription}',
@@ -55,6 +61,18 @@ export const manifests: Array<UmbExtensionManifest> = [
                     { alias: 'presetHours', value: [] },
                 ],
             },
+        },
+    },
+    {
+        // Settings only: the Default region of a Holidays data type.
+        type: 'propertyEditorUi',
+        alias: 'OpenOrClosed.PropertyEditorUi.HolidayRegion',
+        name: 'Holiday Region Property Editor UI',
+        element: () => import('./ooc-property-editor-ui-holiday-region.element.js'),
+        meta: {
+            label: '#openOrClosed_holidayRegionLabel',
+            icon: 'icon-globe',
+            group: 'common',
         },
     },
     {

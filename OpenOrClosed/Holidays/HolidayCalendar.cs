@@ -39,13 +39,13 @@ internal sealed class HolidayCalendar(
                 continue;
             }
 
-            if (holiday.RegionHoliday is { } reference)
+            if (HolidayMatching.HasRegionHoliday(holiday))
             {
-                resolved.AddRange(ReferencedOccurrences(holiday, reference, index, from, to));
+                resolved.AddRange(ReferencedOccurrences(holiday, holiday.RegionHoliday!, index, from, to));
             }
-            else if (holiday.Rule is { } rule)
+            else if (HolidayMatching.HasRule(holiday))
             {
-                resolved.AddRange(RuleOccurrences(holiday, rule, index, from, to));
+                resolved.AddRange(RuleOccurrences(holiday, holiday.Rule!, index, from, to));
             }
         }
 

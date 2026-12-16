@@ -95,7 +95,21 @@ internal static class HolidayMatching
     }
 
     /// <summary>Whether the holiday's own dates count: not when a rule or a region reference replaces them.</summary>
-    internal static bool IsFixed(Holiday holiday) => holiday.Rule is null && holiday.RegionHoliday is null;
+    /// <summary>
+    /// Whether the holiday's own dates apply: it has no rule and no reference to a region's holiday.
+    /// A blank rule, or a reference missing its region or id, counts as absent - a hand-edited value
+    /// that says <c>"rule": ""</c> keeps working as the fixed-date holiday it otherwise is.
+    /// </summary>
+    internal static bool IsFixed(Holiday holiday) => !HasRule(holiday) && !HasRegionHoliday(holiday);
+
+    /// <summary>Whether <see cref="Holiday.Rule"/> is set to something other than white space.</summary>
+    internal static bool HasRule(Holiday holiday) => !string.IsNullOrWhiteSpace(holiday.Rule);
+
+    /// <summary>Whether <see cref="Holiday.RegionHoliday"/> names both a region and an id.</summary>
+    internal static bool HasRegionHoliday(Holiday holiday) =>
+        holiday.RegionHoliday is { } reference
+        && !string.IsNullOrWhiteSpace(reference.Region)
+        && !string.IsNullOrWhiteSpace(reference.Id);
 
     internal static int ClampWidening(int days) => Math.Clamp(days, 0, MaxWideningDays);
 

@@ -135,6 +135,28 @@ public class HolidayCalendarTests(CalendarFixture fixture) : IClassFixture<Calen
     }
 
     [Fact]
+    public void BlankRule_IsTreatedAsAFixedHoliday_NotEvaluated()
+    {
+        var schedule = new HolidaySchedule
+        {
+            Holidays =
+            [
+                new Holiday { Name = "Stocktake", Start = D("2027-02-03"), End = D("2027-02-05"), Rule = " " },
+                new Holiday
+                {
+                    Name = "Audit", Start = D("2027-03-03"), End = D("2027-03-03"),
+                    RegionHoliday = new RegionHolidayReference { Region = "CN", Id = "" },
+                },
+            ],
+        };
+
+        var resolved = Resolve(schedule, "2027-01-01", "2027-12-31");
+
+        resolved.Select(r => r.Name).Should().Equal("Stocktake", "Audit");
+        resolved.Should().OnlyContain(r => r.IsFixed);
+    }
+
+    [Fact]
     public void OwnRuleHoliday_InvalidRule_NoDates_NoThrow()
     {
         var schedule = new HolidaySchedule

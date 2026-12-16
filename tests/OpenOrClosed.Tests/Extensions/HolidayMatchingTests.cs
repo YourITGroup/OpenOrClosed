@@ -171,6 +171,34 @@ public class HolidayMatchingTests
         NineToFive.OpeningHoursOn(D("2026-12-25"), schedule).Holiday.Should().BeNull();
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void BlankRule_CountsAsFixed_AndMatchesOnItsDates(string rule)
+    {
+        var holiday = new Holiday { Name = "Christmas", Start = D("2026-12-25"), End = D("2026-12-25"), Rule = rule };
+
+        HolidayMatching.IsFixed(holiday).Should().BeTrue();
+        NineToFive.OpeningHoursOn(D("2026-12-25"), new HolidaySchedule { Holidays = [holiday] })
+            .Holiday!.Name.Should().Be("Christmas");
+    }
+
+    [Theory]
+    [InlineData("CN", null)]
+    [InlineData("CN", " ")]
+    [InlineData(null, "spring-festival")]
+    [InlineData("", "spring-festival")]
+    public void IncompleteRegionHoliday_CountsAsFixed(string? region, string? id)
+    {
+        var holiday = new Holiday
+        {
+            Name = "Stocktake", Start = D("2026-12-25"), End = D("2026-12-25"),
+            RegionHoliday = new RegionHolidayReference { Region = region!, Id = id! },
+        };
+
+        HolidayMatching.IsFixed(holiday).Should().BeTrue();
+    }
+
     [Fact]
     public void FixedHoliday_WithRegionHolidaySet_IsIgnoredByTheFixedPath()
     {

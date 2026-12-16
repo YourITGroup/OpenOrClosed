@@ -426,6 +426,27 @@ location's clock, for display.
 
 ## Change Log
 
+### Version 19.1.0-preview.1 and 17.6.0-preview.1
+
+Preview releases: install them with `--prerelease`. Both versions carry the same changes; 19.1.0-preview.1
+is for Umbraco 19 and 17.6.0-preview.1 for Umbraco 17 and 18.
+
+* Added **public holidays and rule-based holidays** to the Holidays editor ([#91](https://github.com/umbraco-community/OpenOrClosed/issues/91)).
+  * Pick a country, state or region, and its public holidays are listed. You can switch each one off,
+    or give it its own hours and extra days. See [Public holidays](#public-holidays).
+  * A holiday of your own can repeat by a rule, such as "2 days before Easter" or "first Monday in
+    June". It can also be any holiday from another region's list, such as Spring Festival from
+    China's. See [Holidays that repeat by a rule](#holidays-that-repeat-by-a-rule).
+  * Any holiday can add extra days before or after it.
+  * The dates come from the [HolidayRules](https://github.com/YourITGroup/HolidayRules) engine and its
+    data. They are refreshed from the registry in the background. See
+    [Holiday data and settings](#holiday-data-and-settings).
+  * A new **Default region** setting on the Holidays data type picks the region for values that
+    don't name one.
+  * The Holidays model and the Delivery API gain `region`, `regionHolidays` and `upcoming`.
+* Existing Holidays values read and save unchanged.
+* Depends on the prerelease `HolidayRules` and `HolidayRules.Data` packages.
+
 ### Version 19.0.0
 
 * Supports **Umbraco 19** on `net11.0`. Umbraco 19 sites install `19.x`; Umbraco 17 and 18 sites stay

@@ -1,4 +1,7 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using OpenOrClosed.Core.Extensions;
+using OpenOrClosed.Core.Holidays;
 using OpenOrClosed.Core.Models;
 using OpenOrClosed.Core.PropertyEditors;
 using OpenOrClosed.Core.Serialization;
@@ -6,11 +9,38 @@ using OpenOrClosed.Core.TimeZones;
 using Umbraco.Cms.Core.Models.PublishedContent;
 using Umbraco.Cms.Core.PropertyEditors;
 using Umbraco.Cms.Core.PropertyEditors.DeliveryApi;
+using Umbraco.Cms.Core.PublishedCache;
 
 namespace OpenOrClosed.Core.PropertyValueConverters;
 
-public class HolidaysConverter(ILogger<HolidaysConverter>? logger = null) : PropertyValueConverterBase, IDeliveryApiPropertyValueConverter
+public class HolidaysConverter : PropertyValueConverterBase, IDeliveryApiPropertyValueConverter
 {
+    private readonly ILogger<HolidaysConverter>? logger;
+    private readonly IHolidayCalendar? calendar;
+    private readonly IVariationContextAccessor? variationContextAccessor;
+    private readonly IDefaultCultureAccessor? defaultCultureAccessor;
+
+    /// <summary>Without a calendar: own fixed holidays only, and no <see cref="HolidaySchedule.Upcoming"/>.</summary>
+    public HolidaysConverter(ILogger<HolidaysConverter>? logger = null)
+        => this.logger = logger;
+
+    /// <summary>
+    /// The constructor Umbraco uses: region, rule and region-reference holidays are resolved. A
+    /// service the container lacks is left null rather than failing the converter.
+    /// </summary>
+    [ActivatorUtilitiesConstructor]
+    public HolidaysConverter(
+        ILogger<HolidaysConverter>? logger,
+        IHolidayCalendar? calendar = null,
+        IVariationContextAccessor? variationContextAccessor = null,
+        IDefaultCultureAccessor? defaultCultureAccessor = null)
+    {
+        this.logger = logger;
+        this.calendar = calendar;
+        this.variationContextAccessor = variationContextAccessor;
+        this.defaultCultureAccessor = defaultCultureAccessor;
+    }
+
     public override bool IsConverter(IPublishedPropertyType propertyType)
         => HolidaysPropertyEditor.EditorAlias == propertyType.EditorAlias;
 
@@ -24,7 +54,8 @@ public class HolidaysConverter(ILogger<HolidaysConverter>? logger = null) : Prop
 
     /// <summary>
     /// Deserializes the stored value. This is cached for the lifetime of the element, so it must
-    /// stay free of anything time-dependent - see <see cref="Project"/>.
+    /// stay free of anything time-dependent - see <see cref="Project"/>. Holiday dates are resolved
+    /// there, never here.
     /// </summary>
     public override object? ConvertSourceToIntermediate(
         IPublishedElement owner, IPublishedPropertyType propertyType, object? source, bool preview)
@@ -61,8 +92,16 @@ public class HolidaysConverter(ILogger<HolidaysConverter>? logger = null) : Prop
             inter as HolidaySchedule,
             RemoveExpired(propertyType),
             DateOnly.FromDateTime(HoursDate.TodayIn(zone, DateTimeOffset.UtcNow)),
-            zone?.Id);
+            zone?.Id,
+            calendar,
+            calendar is null ? null : Languages(),
+            logger);
     }
+
+    // The request's culture first, then the site's default; the calendar falls back to each
+    // country's own language after these.
+    private IReadOnlyList<string> Languages()
+        => HolidayNames.Languages(variationContextAccessor?.VariationContext?.Culture, defaultCultureAccessor?.DefaultCulture);
 
     private static bool RemoveExpired(IPublishedPropertyType propertyType)
         => DataTypeConfig.Toggle(
@@ -70,30 +109,54 @@ public class HolidaysConverter(ILogger<HolidaysConverter>? logger = null) : Prop
 
     /// <summary>
     /// Projects the stored schedule into the converted value, optionally dropping holidays that
-    /// have already finished.
+    /// have already finished, and with a calendar works out every holiday's dates.
     /// </summary>
     /// <remarks>
     /// Always returns fresh instances - the intermediate value is shared and cached, so it must
     /// never be mutated here. <paramref name="today"/> is a parameter so this is testable against
-    /// fixed dates.
+    /// fixed dates. With <paramref name="calendar"/>, the schedule is resolved once, from 1 January
+    /// last year to 31 December next year: <see cref="HolidaySchedule.Resolved"/> gets the entries
+    /// the matching code needs and <see cref="HolidaySchedule.Upcoming"/> those from today to a year
+    /// ahead.
     /// </remarks>
-    internal static HolidaySchedule Project(HolidaySchedule? stored, bool removeExpired, DateOnly today, string? timeZone = null)
+    internal static HolidaySchedule Project(
+        HolidaySchedule? stored,
+        bool removeExpired,
+        DateOnly today,
+        string? timeZone = null,
+        IHolidayCalendar? calendar = null,
+        IReadOnlyList<string>? languages = null,
+        ILogger? logger = null)
     {
         if (stored is null)
         {
             return new HolidaySchedule { TimeZone = timeZone };
         }
 
-        IEnumerable<Holiday> holidays = stored.Holidays ?? [];
+        IEnumerable<Holiday> holidays = (stored.Holidays ?? []).Where(holiday => holiday is not null);
 
         if (removeExpired)
         {
             holidays = holidays.Where(holiday => !IsExpired(holiday, today));
         }
 
-        return new HolidaySchedule
+        var projected = new HolidaySchedule
         {
             TimeZone = timeZone,
+            Region = stored.Region,
+            RegionHolidays =
+            [
+                .. (stored.RegionHolidays ?? []).Where(entry => entry is not null).Select(entry => new RegionHolidayOverride
+                {
+                    Id = entry.Id,
+                    Enabled = entry.Enabled,
+                    Name = entry.Name,
+                    DaysBefore = entry.DaysBefore,
+                    DaysAfter = entry.DaysAfter,
+                    HoursMode = entry.HoursMode,
+                    Hours = Copy(entry.Hours),
+                }),
+            ],
             DefaultHours = Copy(stored.DefaultHours),
             Holidays =
             [
@@ -110,14 +173,57 @@ public class HolidaysConverter(ILogger<HolidaysConverter>? logger = null) : Prop
                         RepeatYearly = holiday.RepeatYearly,
                         HoursMode = holiday.HoursMode,
                         Hours = Copy(holiday.Hours),
+                        Rule = holiday.Rule,
+                        RegionHoliday = holiday.RegionHoliday is { } reference
+                            ? new RegionHolidayReference { Region = reference.Region, Id = reference.Id }
+                            : null,
+                        DaysBefore = holiday.DaysBefore,
+                        DaysAfter = holiday.DaysAfter,
                     }),
             ],
         };
+
+        return calendar is null ? projected : Resolve(projected, today, calendar, languages ?? [], logger);
     }
 
-    /// <summary>A repeating holiday never expires, because it recurs.</summary>
+    private static HolidaySchedule Resolve(
+        HolidaySchedule projected, DateOnly today, IHolidayCalendar calendar, IReadOnlyList<string> languages, ILogger? logger)
+    {
+        IReadOnlyList<ResolvedHoliday> resolved;
+        try
+        {
+            resolved = calendar.Resolve(
+                projected,
+                new DateOnly(Math.Max(1, today.Year - 1), 1, 1),
+                new DateOnly(Math.Min(9999, today.Year + 1), 12, 31),
+                languages);
+        }
+        catch (Exception exception)
+        {
+            // A page must still render: without the calendar it has the own fixed holidays.
+            logger?.LogError(exception, "Could not work out the holiday dates; only fixed holidays apply.");
+            return projected;
+        }
+
+        var yearAhead = today.AddDays(365);
+        return new HolidaySchedule
+        {
+            TimeZone = projected.TimeZone,
+            Region = projected.Region,
+            RegionHolidays = projected.RegionHolidays,
+            DefaultHours = projected.DefaultHours,
+            Holidays = projected.Holidays,
+            Resolved = [.. resolved.Where(entry => !entry.IsFixed)],
+            Upcoming = [.. resolved.Where(entry => entry.End >= today && entry.Start <= yearAhead).OrderBy(entry => entry.Start)],
+        };
+    }
+
+    /// <summary>
+    /// A repeating holiday never expires, because it recurs; nor do rule and region-reference
+    /// holidays, whose stored dates mean nothing.
+    /// </summary>
     private static bool IsExpired(Holiday holiday, DateOnly today)
-        => !holiday.RepeatYearly && holiday.End < today;
+        => HolidayMatching.IsFixed(holiday) && !holiday.RepeatYearly && holiday.End < today;
 
     private static IReadOnlyList<HoursRange> Copy(IReadOnlyList<HoursRange>? ranges)
         =>

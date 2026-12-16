@@ -1,0 +1,60 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using NSubstitute;
+using OpenOrClosed.Core.Holidays;
+using OpenOrClosed.Core.Models;
+using OpenOrClosed.Core.PropertyValueConverters;
+using Umbraco.Cms.Core.Composing;
+
+namespace OpenOrClosed.Tests.Holidays;
+
+/// <summary>The holiday services as a site gets them (#91).</summary>
+public sealed class HolidaysCompositionTests : IDisposable
+{
+    private readonly TempCacheDirectory _temp = new();
+
+    public void Dispose() => _temp.Dispose();
+
+    private ServiceProvider Services()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["OpenOrClosed:Holidays:Offline"] = "true" })
+            .Build();
+        var hosting = Substitute.For<IHostEnvironment>();
+        hosting.ContentRootPath.Returns(_temp.Root);
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton(hosting);
+        services.AddOpenOrClosedHolidayServices(config);
+        return services.BuildServiceProvider();
+    }
+
+    [Fact]
+    public void Services_Resolve_AndConverterGetsTheCalendar()
+    {
+        using var provider = Services();
+
+        provider.GetRequiredService<IHolidayCalendar>().Should().NotBeNull();
+        provider.GetRequiredService<HolidayCacheDirectory>().Root.Should().StartWith(_temp.Root).And.EndWith(Path.Combine("OpenOrClosed", "Holidays"));
+        provider.GetServices<IHostedService>().Should().ContainSingle(s => s is HolidayRegistryRefreshService);
+
+        var converter = ActivatorUtilities.CreateInstance<HolidaysConverter>(provider);
+        var projected = (HolidaySchedule)converter.ConvertIntermediateToObject(
+            TestDoubles.PublishedElementStub.For(),
+            TestDoubles.PropertyTypeStub.For(Core.PropertyEditors.HolidaysPropertyEditor.EditorAlias),
+            Umbraco.Cms.Core.PropertyEditors.PropertyCacheLevel.None,
+            new HolidaySchedule { Region = "AU/VIC" },
+            false)!;
+
+        projected.Upcoming.Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public void Composer_IsDiscoverable()
+    {
+        typeof(HolidaysComposer).IsPublic.Should().BeTrue();
+        typeof(IComposer).IsAssignableFrom(typeof(HolidaysComposer)).Should().BeTrue();
+    }
+}

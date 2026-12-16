@@ -1,11 +1,16 @@
 using System.Text.Json;
+using NSubstitute;
+using OpenOrClosed.Core.Extensions;
+using OpenOrClosed.Core.Holidays;
 using OpenOrClosed.Core.Models;
 using OpenOrClosed.Core.PropertyEditors;
 using OpenOrClosed.Core.PropertyValueConverters;
 using OpenOrClosed.Core.Serialization;
 using OpenOrClosed.Core.TimeZones;
+using OpenOrClosed.Tests.Holidays;
 using OpenOrClosed.Tests.TestDoubles;
 using Umbraco.Cms.Core.Models.PublishedContent;
+using Umbraco.Cms.Core.PublishedCache;
 using Umbraco.Cms.Core.PropertyEditors;
 
 using PreValues = OpenOrClosed.Core.Constants.PropertyEditors.PreValues;
@@ -333,5 +338,153 @@ public class HolidaysDeliveryApiTests
 
         JsonSerializer.Serialize(DeliveryApiValueFor(ZonedPropertyType("Australia/Sydney")), options)
             .Should().Contain("\"timeZone\":\"Australia/Sydney\"");
+    }
+}
+
+/// <summary>Region and rule holidays resolved by the converter, against the bundled rules (#91).</summary>
+public class HolidaysDeliveryApiRegionTests(CalendarFixture fixture) : IClassFixture<CalendarFixture>
+{
+    private const string Melbourne = "Australia/Melbourne";
+    private static readonly DateOnly Today = new(2026, 12, 20);
+    private static readonly string[] English = ["en"];
+
+    private static DateOnly D(string value) => DateOnly.Parse(value);
+
+    private HolidaySchedule Project(HolidaySchedule stored, bool removeExpired = true) =>
+        HolidaysConverter.Project(stored, removeExpired, Today, Melbourne, fixture.Calendar.Calendar, English);
+
+    private static IReadOnlyList<WeeklyHoursDay> NineToFive =>
+    [
+        .. Enum.GetValues<DayOfWeek>().Select(day => new WeeklyHoursDay
+        {
+            Day = day,
+            TimeZone = Melbourne,
+            Ranges = [new HoursRange { Start = TimeSpan.FromHours(9), End = TimeSpan.FromHours(17) }],
+        }),
+    ];
+
+    [Fact]
+    public void Project_ResolvesRegionHolidays_IntoUpcomingAndResolved()
+    {
+        var projected = Project(new HolidaySchedule { Region = "AU/VIC" });
+
+        projected.Upcoming.Take(3).Select(u => (u.Id, u.Start)).Should().Equal(
+            ("christmas-day", D("2026-12-25")),
+            ("boxing-day", D("2026-12-26")),
+            ("boxing-day-substitute", D("2026-12-28")));
+        projected.Upcoming.Should().AllSatisfy(u =>
+        {
+            u.End.Should().BeOnOrAfter(Today);
+            u.Start.Should().BeOnOrBefore(Today.AddDays(365));
+        });
+        projected.Upcoming.Should().NotContain(u => u.Id == "term-4-holidays");
+        projected.Resolved.Should().NotBeEmpty().And.OnlyContain(r => !r.IsFixed);
+        projected.Region.Should().Be("AU/VIC");
+    }
+
+    [Fact]
+    public void IsOpenAt_IsClosedOnTheSubstituteDay_InMelbourne()
+    {
+        var instant = new DateTimeOffset(2026, 12, 28, 10, 0, 0, TimeSpan.FromHours(11));
+        var projected = Project(new HolidaySchedule { Region = "AU/VIC" });
+
+        NineToFive.IsOpenAt(instant, projected).Should().BeFalse();
+        var hours = NineToFive.OpeningHoursOn(D("2026-12-28"), projected);
+        hours.RegionHolidayId.Should().Be("boxing-day-substitute");
+        hours.HolidaySource.Should().Be(HolidaySource.Region);
+
+        var substituteOff = Project(new HolidaySchedule
+        {
+            Region = "AU/VIC",
+            RegionHolidays = [new RegionHolidayOverride { Id = "boxing-day-substitute", Enabled = false }],
+        });
+        NineToFive.IsOpenAt(instant, substituteOff).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Project_KeepsRuleAndReferenceHolidays_WhenRemovingExpired()
+    {
+        var projected = Project(new HolidaySchedule
+        {
+            Holidays =
+            [
+                new Holiday { Name = "Easter", Rule = "easter -2 P4D", Start = D("2000-01-01"), End = D("2000-01-01") },
+                new Holiday
+                {
+                    Name = "CNY", Start = D("2000-01-01"), End = D("2000-01-01"),
+                    RegionHoliday = new RegionHolidayReference { Region = "CN", Id = "spring-festival" },
+                },
+                new Holiday { Name = "Gone", Start = D("2000-01-01"), End = D("2000-01-01") },
+            ],
+        });
+
+        projected.Holidays.Select(h => h.Name).Should().BeEquivalentTo(["Easter", "CNY"]);
+        projected.Holidays.Single(h => h.Name == "Easter").Rule.Should().Be("easter -2 P4D");
+        projected.Holidays.Single(h => h.Name == "CNY").RegionHoliday!.Id.Should().Be("spring-festival");
+        projected.Upcoming.Should().Contain(u => u.Name == "Easter" && u.Start == D("2027-03-26") && u.End == D("2027-03-29"));
+        projected.Upcoming.Should().Contain(u => u.Name == "CNY" && u.Start == D("2027-02-06"));
+    }
+
+    [Fact]
+    public void Project_CopiesTheNewFields()
+    {
+        var projected = Project(new HolidaySchedule
+        {
+            Region = "AU/VIC",
+            RegionHolidays = [new RegionHolidayOverride { Id = "christmas-day", DaysBefore = 1, Name = "Xmas" }],
+            Holidays = [new Holiday { Name = "Shutdown", Start = D("2027-01-04"), End = D("2027-01-04"), DaysBefore = 2, DaysAfter = 3 }],
+        });
+
+        projected.RegionHolidays.Should().ContainSingle().Which.Should().Match<RegionHolidayOverride>(o =>
+            o.Id == "christmas-day" && o.DaysBefore == 1 && o.Name == "Xmas");
+        projected.Holidays.Should().ContainSingle().Which.Should().Match<Holiday>(h => h.DaysBefore == 2 && h.DaysAfter == 3);
+        projected.Upcoming.Should().Contain(u => u.Name == "Shutdown" && u.Start == D("2027-01-02") && u.End == D("2027-01-07"));
+        projected.Upcoming.Should().Contain(u => u.Name == "Xmas" && u.Start == D("2026-12-24"));
+    }
+
+    [Fact]
+    public void Project_WithoutCalendar_BehavesAsBefore()
+    {
+        var stored = new HolidaySchedule
+        {
+            Region = "AU/VIC",
+            Holidays = [new Holiday { Name = "Stocktake", Start = D("2027-02-03"), End = D("2027-02-05") }],
+        };
+
+        var projected = HolidaysConverter.Project(stored, removeExpired: true, Today);
+
+        projected.Upcoming.Should().BeEmpty();
+        projected.Resolved.Should().BeEmpty();
+        projected.Holidays.Should().ContainSingle().Which.Name.Should().Be("Stocktake");
+    }
+
+    [Fact]
+    public void DeliveryApiJson_HasRegionAndUpcoming_InCamelCase()
+    {
+        var json = JsonSerializer.Serialize(Project(new HolidaySchedule { Region = "AU/VIC" }));
+
+        json.Should().Contain("\"region\":\"AU/VIC\"")
+            .And.Contain("\"upcoming\":[")
+            .And.Contain("\"source\":\"region\"")
+            .And.Contain("\"id\":\"christmas-day\"");
+    }
+
+    [Fact]
+    public void ConvertIntermediate_UsesTheRequestCultureThenDefault()
+    {
+        var variation = Substitute.For<IVariationContextAccessor>();
+        variation.VariationContext.Returns(new VariationContext("de-DE"));
+        var defaultCulture = Substitute.For<IDefaultCultureAccessor>();
+        defaultCulture.DefaultCulture.Returns("en-US");
+        var converter = new HolidaysConverter(null, fixture.Calendar.Calendar, variation, defaultCulture);
+
+        var schedule = (HolidaySchedule)converter.ConvertIntermediateToObject(
+            PublishedElementStub.For(), PropertyTypeStub.For(HolidaysPropertyEditor.EditorAlias),
+            PropertyCacheLevel.None, new HolidaySchedule { Region = "AU/VIC" }, false)!;
+
+        var christmas = fixture.Calendar.Source.Occurrences("AU/VIC", D("2027-12-25"), D("2027-12-25")).Single(o => o.Id == "christmas-day");
+        var expected = HolidayNames.Choose(christmas.Names, HolidayNames.Languages("de-DE", "en-US"), christmas.FallbackName);
+        schedule.Upcoming.Should().Contain(u => u.Id == "christmas-day")
+            .Which.Name.Should().Be(expected);
     }
 }

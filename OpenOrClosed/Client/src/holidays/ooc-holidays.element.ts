@@ -19,6 +19,7 @@ import { OOC_COPY_TARGETS_MODAL } from '../copy-targets/copy-targets.token.js';
 import { readTimeZoneSettings } from '../shared/time-zone.js';
 import { OocTimeZoneSourceController, type OocTimeZoneState } from '../time-zone/time-zone-source.controller.js';
 import '../time-zone/ooc-time-zone-line.element.js';
+import './ooc-public-holidays.element.js';
 import {
     duplicateHoliday,
     emptyHoliday,
@@ -29,6 +30,7 @@ import {
     todayIso,
     type Holiday,
     type HolidaySchedule,
+    type RegionHolidayOverride,
 } from './holiday.js';
 
 /** Passed to `_editHoliday` to mean "append a new one" rather than edit an existing row. */
@@ -98,6 +100,20 @@ export class OocHolidaysElement extends UmbLitElement implements UmbPropertyEdit
 
     private _setDefaultHours(defaultHours: HoursRange[]) {
         this._commit({ ...this._schedule, defaultHours });
+    }
+
+    /** The data type's Default region, used while the value has no region of its own. */
+    private get _defaultRegion(): string | undefined {
+        const setting = this._setting('defaultRegion');
+        return typeof setting === 'string' && setting.trim() ? setting.trim() : undefined;
+    }
+
+    private _setRegion(region: string) {
+        this._commit({ ...this._schedule, region });
+    }
+
+    private _setRegionHolidays(regionHolidays: RegionHolidayOverride[]) {
+        this._commit({ ...this._schedule, regionHolidays });
     }
 
     private _setHolidays(holidays: Holiday[]) {
@@ -416,6 +432,26 @@ export class OocHolidaysElement extends UmbLitElement implements UmbPropertyEdit
                     @edit-range=${(e: CustomEvent) => this._editDefaultRange(e.detail.index)}>
                 </ooc-timeline>
             </div>
+
+            <ooc-public-holidays
+                class="section"
+                .region=${schedule.region}
+                .defaultRegion=${this._defaultRegion}
+                .overrides=${schedule.regionHolidays ?? []}
+                .today=${today}
+                .defaultHours=${schedule.defaultHours}
+                .presetHours=${this._presetHours}
+                .use24Hour=${this._use24Hour}
+                .showAppointmentOnly=${this._showAppointmentOnly}
+                .timeZone=${this._zoneState.zone}
+                @region-change=${(e: CustomEvent<{ region: string }>) => {
+                    e.stopPropagation();
+                    this._setRegion(e.detail.region);
+                }}
+                @overrides-change=${(e: CustomEvent<{ overrides: RegionHolidayOverride[] }>) => {
+                    e.stopPropagation();
+                    this._setRegionHolidays(e.detail.overrides);
+                }}></ooc-public-holidays>
 
             <div class="section">
                 <div class="section-head">

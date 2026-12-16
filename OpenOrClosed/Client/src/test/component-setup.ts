@@ -31,6 +31,15 @@ if (!('attachInternals' in HTMLElement.prototype)) {
 }
 
 /**
+ * happy-dom has no SVGAElement, and the backoffice router's window click handler tests
+ * `instanceof SVGAElement` on every click - so clicking any uui-button would reject. Nothing here is
+ * ever an SVG link, so an empty class answers that test truthfully.
+ */
+if (!('SVGAElement' in globalThis)) {
+    (globalThis as Record<string, unknown>).SVGAElement = class SVGAElement {};
+}
+
+/**
  * The package's English dictionary, registered as the backoffice does (keys flattened to
  * `openOrClosed_<key>`), so components render real text and a test can assert what an editor reads.
  */

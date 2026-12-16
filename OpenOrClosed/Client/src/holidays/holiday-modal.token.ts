@@ -13,6 +13,20 @@ export interface OocHolidayModalData {
     showAppointmentOnly: boolean;
     /** The effective zone, already validated, so a new holiday defaults to that zone's today. */
     timeZone?: string;
+    /**
+     * Set when the holiday is one of the chosen region's: the dialog shows its name and dates
+     * read-only and edits only the extra days and hours.
+     */
+    region?: OocRegionHolidayModalInfo;
+}
+
+/** The region holiday the dialog is editing, as the registry lists it. */
+export interface OocRegionHolidayModalInfo {
+    id: string;
+    name: string;
+    start: string;
+    end: string;
+    type: string;
 }
 
 export interface OocHolidayModalValue {

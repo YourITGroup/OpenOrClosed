@@ -103,6 +103,16 @@ export function isValidDate(value: unknown): value is string {
     return day <= new Date(year, month, 0).getDate();
 }
 
+/**
+ * `iso` moved by `days`, for request windows only - holiday dates themselves always come from the
+ * server. Worked in UTC, so a daylight-saving change can't shift the day.
+ */
+export function addDays(iso: string, days: number): string {
+    const date = new Date(`${iso}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + days);
+    return date.toISOString().slice(0, 10);
+}
+
 /** ISO dates sort lexicographically, so no parsing is needed to compare them. */
 export function compareDates(left: string, right: string): number {
     return left < right ? -1 : left > right ? 1 : 0;

@@ -138,7 +138,8 @@ internal static class HolidayMatching
 
     // Saturates rather than throwing at the ends of the calendar: a stored default date
     // (0001-01-01) with daysBefore must not take a page down.
-    private static DateOnly AddDays(DateOnly date, int days)
+    /// <summary>Adds days, saturating at <see cref="DateOnly.MinValue"/> and <see cref="DateOnly.MaxValue"/>.</summary>
+    internal static DateOnly AddDays(DateOnly date, int days)
     {
         var target = (long)date.DayNumber + days;
         return DateOnly.FromDayNumber((int)Math.Clamp(target, DateOnly.MinValue.DayNumber, DateOnly.MaxValue.DayNumber));

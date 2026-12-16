@@ -19,19 +19,21 @@ public static class OpeningHoursExtensions
     public static OpeningHoursForDate OpeningHoursOn(
         this IEnumerable<WeeklyHoursDay> weekly, DateOnly date, HolidaySchedule? holidays = null)
     {
-        var holiday = MatchingHoliday(holidays, date);
+        var match = HolidayMatching.Match(holidays, date);
         var zone = ResolveZone(weekly, holidays);
 
-        var ranges = holiday is null
+        var ranges = match is null
             ? WeeklyRanges(weekly, date.DayOfWeek)
-            : HolidayRanges(holiday, holidays);
+            : HolidayRanges(match.Holiday, holidays);
 
         return new OpeningHoursForDate
         {
             Date = date,
             IsOpen = ranges.Count > 0,
             Ranges = ranges,
-            Holiday = holiday,
+            Holiday = match?.Holiday,
+            HolidaySource = match?.Source,
+            RegionHolidayId = match?.RegionHolidayId,
             TimeZone = zone?.Id,
             Zone = zone?.Zone,
         };
@@ -95,63 +97,4 @@ public static class OpeningHoursExtensions
             HolidayHoursMode.Custom => holiday.Hours,
             _ => [],
         };
-
-    /// <summary>
-    /// The holiday covering <paramref name="date"/> whose occurrence starts earliest, ties
-    /// breaking on list order.
-    /// </summary>
-    private static Holiday? MatchingHoliday(HolidaySchedule? holidays, DateOnly date)
-    {
-        Holiday? best = null;
-        DateOnly bestStart = default;
-
-        foreach (var holiday in holidays?.Holidays ?? [])
-        {
-            if (!Covers(holiday, date, out var occurrenceStart))
-            {
-                continue;
-            }
-
-            // Strictly earlier, so an equal start leaves the earlier list entry in place.
-            if (best is null || occurrenceStart < bestStart)
-            {
-                best = holiday;
-                bestStart = occurrenceStart;
-            }
-        }
-
-        return best;
-    }
-
-    /// <summary>
-    /// Whether <paramref name="holiday"/> covers <paramref name="date"/>, reporting which
-    /// occurrence matched so callers can compare starts.
-    /// </summary>
-    private static bool Covers(Holiday holiday, DateOnly date, out DateOnly occurrenceStart)
-    {
-        occurrenceStart = holiday.Start;
-
-        if (!holiday.RepeatYearly)
-        {
-            return date >= holiday.Start && date <= holiday.End;
-        }
-
-        // Test this year's occurrence and the previous one: a range beginning in December has to
-        // still match in January. AddYears clamps 29 February to the 28th, which is desired.
-        var offset = date.Year - holiday.Start.Year;
-
-        foreach (var years in (int[])[offset, offset - 1])
-        {
-            var start = holiday.Start.AddYears(years);
-            var end = holiday.End.AddYears(years);
-
-            if (date >= start && date <= end)
-            {
-                occurrenceStart = start;
-                return true;
-            }
-        }
-
-        return false;
-    }
 }

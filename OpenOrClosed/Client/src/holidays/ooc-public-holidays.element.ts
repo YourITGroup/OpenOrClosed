@@ -245,11 +245,15 @@ export class OocPublicHolidaysElement extends UmbLitElement {
         `;
     }
 
-    /** No connection: what is saved, read-only. The editor's own holidays below still work. */
+    /**
+     * The region's list couldn't be loaded (no connection, or a region the registry no longer has):
+     * what is saved, read-only. The picker above still works, and so do the editor's own holidays.
+     */
     #renderUnavailable() {
         const overrides = this.overrides.filter((override) => override.id);
         return html`
             <p class="error">${this.localize.term('openOrClosed_registryUnavailable')}</p>
+            <p class="stored">${this._effectiveRegion}</p>
             ${overrides.length
                 ? html`<p>${this.localize.term('openOrClosed_savedOverrides')}</p>
                       <ul class="saved">
@@ -275,12 +279,11 @@ export class OocPublicHolidaysElement extends UmbLitElement {
             <div class="section-head">
                 <h4>${this.localize.term('openOrClosed_publicHolidays')}</h4>
             </div>
-            ${this._failed
-                ? html`<span class="stored">${region}</span>`
-                : html`<ooc-region-picker
-                      allow-none
-                      .value=${region}
-                      @region-change=${this.#onRegionChange}></ooc-region-picker>`}
+            <!-- Always shown, even when the region's list failed: changing region is the way out. -->
+            <ooc-region-picker
+                allow-none
+                .value=${region}
+                @region-change=${this.#onRegionChange}></ooc-region-picker>
             ${fromDefault ? html`<p class="hint">${this.localize.term('openOrClosed_regionFromDataType')}</p>` : nothing}
             ${region
                 ? this.#renderTable()

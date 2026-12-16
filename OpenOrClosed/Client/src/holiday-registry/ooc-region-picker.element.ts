@@ -1,4 +1,4 @@
-import { html, css, customElement, property, state, nothing, repeat } from '@umbraco-cms/backoffice/external/lit';
+import { html, css, customElement, property, state, nothing, repeat, live } from '@umbraco-cms/backoffice/external/lit';
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
 import type { UUIComboboxElement } from '@umbraco-cms/backoffice/external/uui';
 import { OOC_HOLIDAY_REGISTRY_CONTEXT, regionTrail, type OocRegion } from './holiday-registry.js';
@@ -58,9 +58,27 @@ export class OocRegionPickerElement extends UmbLitElement {
     #onChange(event: Event) {
         // The combobox's own change must not reach the property editor as ours.
         event.stopPropagation();
-        const raw = (event.target as HTMLInputElement).value;
-        const next = raw === NONE ? '' : (raw ?? '');
-        if (next.toUpperCase() === this.value.toUpperCase()) return;
+        const target = event.target as HTMLInputElement;
+        const raw = target.value ?? '';
+        let next = raw === NONE ? '' : raw;
+
+        if (raw === '') {
+            // The combobox's clear (✕) sends ''. On a lower level that means "all of the level
+            // above", never "No region"; on the country it means none only where none is offered.
+            const level = Number(target.dataset.level ?? 0);
+            const trail = this._tree ? regionTrail(this._tree, this.value) : [];
+            if (level > 0 && trail[level - 1]) {
+                next = trail[level - 1].path;
+            } else if (!this.allowNone) {
+                this.requestUpdate();
+                return;
+            }
+        }
+
+        if (next.toUpperCase() === this.value.toUpperCase()) {
+            this.requestUpdate();
+            return;
+        }
 
         this.value = next;
         this._search = ['', '', ''];
@@ -87,7 +105,7 @@ export class OocRegionPickerElement extends UmbLitElement {
                 data-level=${level}
                 pristine
                 label=${this.localize.term(LEVEL_LABELS[level])}
-                .value=${selected}
+                .value=${live(selected)}
                 @search=${(event: Event) => this.#onSearch(level, event)}
                 @change=${this.#onChange}>
                 <uui-combobox-list>

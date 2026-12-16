@@ -506,7 +506,7 @@ export class OocHolidayModalElement extends UmbModalBaseElement<
                     ${this._datesKind === 'fixed' ? this._renderFixedDates() : ''}
                     ${this._datesKind === 'rule' ? this._renderRule() : ''}
                     ${this._datesKind === 'regionHoliday' ? this._renderPublicHoliday() : ''}
-                    ${this._datesKind === 'fixed' ? '' : this._renderDays()}
+                    ${this._renderDays()}
                     ${this._datesKind === 'fixed'
                         ? ''
                         : html`<ooc-holiday-preview class="field" .request=${this._previewRequest}></ooc-holiday-preview>`}

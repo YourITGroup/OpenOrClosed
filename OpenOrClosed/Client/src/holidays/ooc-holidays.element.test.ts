@@ -247,6 +247,24 @@ describe('holidays editor: public holidays (#91)', () => {
         expect($('ooc-public-holidays')).not.toBeNull();
     });
 
+    it('a region whose list fails can still be changed', async () => {
+        const { section, stored, element } = await mountWithRegistry(
+            victoria({ region: 'XX/GONE', regionHolidays: [{ id: 'boxing-day', enabled: false }] }),
+            MELBOURNE,
+            { failRegionHolidays: true },
+        );
+
+        expect(section().textContent).toContain("Public holiday data couldn't be loaded");
+        expect(section().textContent).toContain('boxing-day');
+        const picker = section().querySelector('ooc-region-picker');
+        expect(picker).not.toBeNull();
+
+        picker!.dispatchEvent(new CustomEvent('region-change', { detail: { value: 'CN' }, bubbles: true }));
+        await settle(element);
+
+        expect(stored().region).toBe('CN');
+    });
+
     it('editing a region holiday opens the dialog in region mode and stores the hours', async () => {
         const { row, stored, element } = await mountWithRegistry(victoria());
         vi.mocked(umbOpenModal).mockImplementation((async (_host: unknown, _token: unknown, args: { data: { holiday: Holiday } }) => ({
@@ -387,6 +405,14 @@ describe('holidays editor: rule and region-reference rows (#91)', () => {
         await settle(element);
 
         expect((element.value as HolidaySchedule).holidays.map((h) => h.name).sort()).toEqual(['CNY', 'Market']);
+    });
+
+    it('shows the extra days of a fixed holiday beside its dates', async () => {
+        const { cells } = await mountList([
+            own('Easter weekend', { start: '2027-03-26', end: '2027-03-26', daysBefore: 1, daysAfter: 3 }),
+        ]);
+
+        expect(cells('Easter weekend')[1]).toBe('2027-03-26 (1 day before, 3 days after)');
     });
 
     it('a failing registry shows — and the fixed rows still work', async () => {

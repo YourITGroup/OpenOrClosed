@@ -181,7 +181,15 @@ export class OocHolidaysElement extends UmbLitElement implements UmbPropertyEdit
 
     /** The Dates column: the stored dates, or a rule's or reference's next occurrence from the server. */
     private _datesText(holiday: Holiday, today: string): string {
-        if (holidayKind(holiday) === 'fixed') return formatDateRange(holiday);
+        if (holidayKind(holiday) === 'fixed') {
+            // A rule's or reference's next dates already include the extra days; a fixed holiday's
+            // stored dates don't, so say so, or the widening would be invisible.
+            const before = holiday.daysBefore ?? 0;
+            const after = holiday.daysAfter ?? 0;
+            return before || after
+                ? `${formatDateRange(holiday)} (${this.localize.term('openOrClosed_extraDays', before, after)})`
+                : formatDateRange(holiday);
+        }
 
         const preview = this._previewOf(holiday, today);
         if (preview === undefined) return '…';

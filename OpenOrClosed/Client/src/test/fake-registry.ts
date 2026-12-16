@@ -47,6 +47,8 @@ export interface FakeRegistryOptions {
     preview?: (request: OocHolidayPreviewRequest) => OocHolidayPreview;
     /** Every call rejects, as when the server is down or the session has expired. */
     fail?: boolean;
+    /** Only region-holiday lists reject, as for a region the registry no longer has (404). */
+    failRegionHolidays?: boolean;
 }
 
 export interface FakeRegistryCall {
@@ -66,7 +68,9 @@ export function provideFakeRegistry(host: HTMLElement, options: FakeRegistryOpti
     const answer = async <T>(method: FakeRegistryCall['method'], args: unknown[], value: () => T): Promise<T> => {
         calls.push({ method, args });
         if (holding) await new Promise<void>((resolve) => held.push(resolve));
-        if (options.fail) throw new Error('registry unavailable');
+        if (options.fail || (options.failRegionHolidays && method === 'regionHolidays')) {
+            throw new Error('registry unavailable');
+        }
         return value();
     };
 

@@ -102,6 +102,12 @@ export default {
         regionModeHint: 'Dates come from the public holiday list. You can add extra days and set the hours.',
         daysBefore: 'Extra days before',
         daysAfter: 'Extra days after',
+        extraDays: (before: number, after: number) => {
+            const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
+            return [before ? `${days(before)} before` : '', after ? `${days(after)} after` : '']
+                .filter(Boolean)
+                .join(', ');
+        },
         previewHeading: 'Next dates',
         previewNone: 'No dates in the next three years.',
         previewInvalid: (reason: string) => `This rule can't be worked out: ${reason}`,

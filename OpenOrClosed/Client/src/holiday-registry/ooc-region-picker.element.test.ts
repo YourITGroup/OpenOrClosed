@@ -95,4 +95,21 @@ describe('region picker', () => {
 
         expect(element.shadowRoot!.textContent).toContain('XX/YY');
     });
+
+    it("clearing a lower level keeps the level above (the combobox's ✕ sends '')", async () => {
+        const { element, emitted, level } = await mountPicker('AU/VIC');
+
+        await fire(element, level(1)!, 'change', '');
+
+        expect(emitted).toEqual(['AU']);
+    });
+
+    it('clearing the country without "No region" changes nothing', async () => {
+        const { element, emitted, level } = await mountPicker('CN');
+
+        await fire(element, level(0)!, 'change', '');
+
+        expect(emitted).toEqual([]);
+        expect((level(0) as HTMLInputElement).value).toBe('CN');
+    });
 });

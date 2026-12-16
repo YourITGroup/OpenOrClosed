@@ -121,6 +121,16 @@ describe('holiday dialog: own fixed holiday', () => {
         expect(saved()).toEqual(baseHoliday({ name: 'Shutdown' }));
     });
 
+    it('shows and edits extra days, which widen fixed holidays too', async () => {
+        const { $, setInput, save, saved } = await mountModal({ holiday: baseHoliday({ daysAfter: 3 }) });
+
+        expect($<HTMLInputElement>('uui-input.days-after')!.value).toBe('3');
+        await setInput('uui-input.days-after', '0');
+        await save();
+
+        expect(saved()).not.toHaveProperty('daysAfter');
+    });
+
     it('offers Remove, which returns null', async () => {
         const { button, element } = await mountModal({});
         const host = element as unknown as { updateValue: ReturnType<typeof vi.fn> };

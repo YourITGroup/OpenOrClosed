@@ -3,7 +3,7 @@ import { provideFakeRegistry, settle, type FakeRegistryOptions } from '../test/f
 import './ooc-holiday-modal.element.js';
 import type { OocHolidayModalElement } from './ooc-holiday-modal.element.js';
 import type { OocHolidayModalData, OocHolidayModalValue } from './holiday-modal.token.js';
-import type { Holiday } from './holiday.js';
+import { todayIso, type Holiday } from './holiday.js';
 
 afterEach(() => {
     document.body.innerHTML = '';
@@ -129,5 +129,157 @@ describe('holiday dialog: own fixed holiday', () => {
         await settle(element);
 
         expect(host.updateValue).toHaveBeenCalledWith({ holiday: null });
+    });
+});
+
+describe('holiday dialog: rule holidays', () => {
+    type Select = HTMLElement & { value: string };
+
+    async function choose(
+        m: Awaited<ReturnType<typeof mountModal>>,
+        selector: string,
+        value: string,
+    ) {
+        const select = m.$<Select>(selector)!;
+        select.value = value;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        await settle(m.element);
+    }
+
+    async function ruleMode(holiday?: Holiday) {
+        const m = await mountModal(holiday ? { holiday } : {});
+        if (!holiday?.rule) {
+            m.button('A rule')!.click();
+            await settle(m.element);
+        }
+        return m;
+    }
+
+    it('writes an Easter rule with extra days', async () => {
+        const m = await ruleMode();
+
+        await choose(m, 'uui-select.rule-kind', 'easter');
+        await m.setInput('uui-input.rule-offset', '-2');
+        await m.setInput('uui-input.days-after', '3');
+        await m.save();
+
+        expect(m.submit).toHaveBeenCalledTimes(1);
+        expect(m.saved()).toMatchObject({ name: 'Stocktake', rule: 'easter -2', daysAfter: 3, repeatYearly: false });
+        expect(m.saved()).not.toHaveProperty('regionHoliday');
+    });
+
+    it('writes the last Monday of May as the contract form', async () => {
+        const m = await ruleMode();
+
+        await choose(m, 'uui-select.rule-kind', 'weekday');
+        await choose(m, 'uui-select.rule-nth', 'last');
+        await choose(m, 'uui-select.rule-weekday', 'monday');
+        await choose(m, 'uui-select.rule-in', '5');
+        await m.save();
+
+        expect(m.saved()?.rule).toBe('monday before 06-01');
+    });
+
+    it('writes the last Sunday of every month', async () => {
+        const m = await ruleMode();
+
+        await choose(m, 'uui-select.rule-kind', 'weekday');
+        await choose(m, 'uui-select.rule-nth', 'last');
+        await choose(m, 'uui-select.rule-weekday', 'sunday');
+        await choose(m, 'uui-select.rule-in', 'every');
+        await m.save();
+
+        expect(m.saved()?.rule).toBe('last sunday in every month');
+    });
+
+    it('writes every N weeks', async () => {
+        const m = await ruleMode();
+
+        await choose(m, 'uui-select.rule-kind', 'everyWeeks');
+        await m.setInput('uui-input.rule-weeks', '2');
+        await m.setInput('uui-input.rule-since', '2027-01-07', 'change');
+        await m.save();
+
+        expect(m.saved()?.rule).toBe('every 2 weeks since 2027-01-07');
+    });
+
+    it('writes the same date each year', async () => {
+        const m = await ruleMode();
+
+        await choose(m, 'uui-select.rule-kind', 'date');
+        await choose(m, 'uui-select.rule-month', '12');
+        await m.setInput('uui-input.rule-day', '26');
+        await m.save();
+
+        expect(m.saved()?.rule).toBe('12-26');
+    });
+
+    it('opens a stored rule in its controls', async () => {
+        const m = await ruleMode(baseHoliday({ rule: '2nd tuesday in March' }));
+
+        expect(m.$<Select>('uui-select.rule-kind')!.value).toBe('weekday');
+        expect(m.$<Select>('uui-select.rule-nth')!.value).toBe('2');
+        expect(m.$<Select>('uui-select.rule-weekday')!.value).toBe('tuesday');
+        expect(m.$<Select>('uui-select.rule-in')!.value).toBe('3');
+    });
+
+    it('keeps a rule it cannot show, unchanged', async () => {
+        const m = await ruleMode(baseHoliday({ rule: 'easter -2 P4D' }));
+
+        expect(m.element.shadowRoot!.textContent).toContain("This holiday uses a rule this dialog can't show: easter -2 P4D");
+        await m.save();
+
+        expect(m.saved()?.rule).toBe('easter -2 P4D');
+    });
+
+    it('switching back to fixed dates drops the rule', async () => {
+        const m = await ruleMode(baseHoliday({ rule: 'easter' }));
+
+        m.button('Fixed dates')!.click();
+        await settle(m.element);
+        await m.save();
+
+        expect(m.saved()).not.toHaveProperty('rule');
+        expect(m.saved()).toMatchObject({ start: '2026-12-29', end: '2026-12-30' });
+    });
+
+    it('refuses an incomplete rule', async () => {
+        const m = await ruleMode();
+
+        await choose(m, 'uui-select.rule-kind', 'weekday');
+        await m.save();
+
+        expect(m.submit).not.toHaveBeenCalled();
+        expect(m.element.shadowRoot!.textContent).toContain('Finish the rule: every field is needed.');
+    });
+
+    it('asks the server for a preview of the rule', async () => {
+        const m = await ruleMode();
+
+        await choose(m, 'uui-select.rule-kind', 'easter');
+        await m.setInput('uui-input.rule-offset', '-2');
+        await m.setInput('uui-input.days-after', '3');
+
+        const preview = m.$('ooc-holiday-preview') as HTMLElement & { request: unknown };
+        expect(preview.request).toEqual({
+            rule: 'easter -2',
+            daysBefore: 0,
+            daysAfter: 3,
+            years: 3,
+            from: todayIso('Australia/Melbourne'),
+        });
+    });
+
+    it('offers a 5th weekday only for every month', async () => {
+        const m = await ruleMode();
+
+        await choose(m, 'uui-select.rule-kind', 'weekday');
+        await choose(m, 'uui-select.rule-in', '6');
+        const values = () =>
+            (m.$('uui-select.rule-nth') as unknown as { options: Array<{ value: string }> }).options.map((o) => o.value);
+        expect(values()).not.toContain('5');
+
+        await choose(m, 'uui-select.rule-in', 'every');
+        expect(values()).toContain('5');
     });
 });

@@ -18,6 +18,8 @@ const HOLIDAY_ERRORS: HolidayError[] = [
     'endDateInvalid',
     'endBeforeStart',
     'customNeedsHours',
+    'ruleIncomplete',
+    'regionHolidayRequired',
 ];
 
 const RANGE_PROBLEMS: Array<HoursRangeProblem['code']> = [

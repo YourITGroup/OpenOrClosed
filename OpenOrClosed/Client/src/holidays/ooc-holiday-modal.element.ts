@@ -4,17 +4,88 @@ import { formatRange, sanitizeRanges, type HoursRange } from '../timeline/time-r
 import { OOC_RANGE_MODAL } from '../timeline/range-modal.token.js';
 import '../timeline/ooc-timeline.element.js';
 import { formatIsoRange } from './format-date.js';
+import './ooc-holiday-preview.element.js';
+import type { OocHolidayPreviewRequest } from '../holiday-registry/holiday-registry.js';
 import {
     MAX_WIDENING_DAYS,
     emptyHoliday,
     endFollowingStart,
     holidayConsistencyError,
+    holidayKind,
+    isValidDate,
     todayIso,
     validateHoliday,
     type Holiday,
     type HolidayError,
     type HolidayHoursMode,
+    type HolidayKind,
+    type RegionHolidayReference,
 } from './holiday.js';
+import {
+    buildRule,
+    MAX_EASTER_OFFSET,
+    MAX_WEEKS,
+    parseRule,
+    WEEKDAYS,
+    type RuleKind,
+    type RuleModel,
+    type RuleNth,
+    type Weekday,
+} from './rule.js';
+
+const DATE_KINDS: Array<{ value: HolidayKind; key: string }> = [
+    { value: 'fixed', key: 'openOrClosed_datesFixed' },
+    { value: 'rule', key: 'openOrClosed_datesRule' },
+    { value: 'regionHoliday', key: 'openOrClosed_datesRegionHoliday' },
+];
+
+const RULE_KINDS: Array<{ value: RuleKind; key: string }> = [
+    { value: 'date', key: 'openOrClosed_ruleKindDate' },
+    { value: 'easter', key: 'openOrClosed_ruleKindEaster' },
+    { value: 'weekday', key: 'openOrClosed_ruleKindWeekday' },
+    { value: 'everyWeeks', key: 'openOrClosed_ruleKindEveryWeeks' },
+];
+
+/** The rule controls' values; anything not chosen yet is undefined, and buildRule then gives null. */
+interface RuleFields {
+    month?: number;
+    day?: number;
+    offset?: number;
+    nth?: RuleNth;
+    weekday?: Weekday;
+    inMonth?: number | 'every';
+    weeks?: number;
+    since?: string;
+}
+
+function fieldsFromModel(model: RuleModel): RuleFields {
+    switch (model.kind) {
+        case 'date':
+            return { month: model.month, day: model.day };
+        case 'easter':
+            return { offset: model.offset };
+        case 'weekday':
+            return { nth: model.nth, weekday: model.weekday, inMonth: model.month };
+        case 'everyWeeks':
+            return { weeks: model.weeks, since: model.since };
+    }
+}
+
+function modelFromFields(kind: RuleKind, fields: RuleFields): RuleModel {
+    switch (kind) {
+        case 'date':
+            return { kind, month: fields.month!, day: fields.day! };
+        case 'easter':
+            return { kind, offset: fields.offset! };
+        case 'weekday':
+            return { kind, nth: fields.nth!, weekday: fields.weekday!, month: fields.inMonth! };
+        case 'everyWeeks':
+            return { kind, weeks: fields.weeks!, since: fields.since! };
+    }
+}
+
+/** `''` is "not given yet"; anything else a number, possibly one buildRule rejects. */
+const optionalNumber = (raw: string): number | undefined => (raw.trim() === '' ? undefined : Number(raw));
 import type { OocHolidayModalData, OocHolidayModalValue } from './holiday-modal.token.js';
 
 const MODES: Array<{ value: HolidayHoursMode; key: string }> = [
@@ -38,6 +109,12 @@ export class OocHolidayModalElement extends UmbModalBaseElement<
     @state() private _repeatYearly = false;
     @state() private _hoursMode: HolidayHoursMode = 'default';
     @state() private _hours: HoursRange[] = [];
+    @state() private _datesKind: HolidayKind = 'fixed';
+    @state() private _ruleKind: RuleKind | '' = '';
+    @state() private _rule: RuleFields = {};
+    /** A stored rule the controls can't show; kept until the editor picks a kind. */
+    @state() private _customRule?: string;
+    @state() private _regionHoliday?: RegionHolidayReference;
     @state() private _daysBefore = 0;
     @state() private _daysAfter = 0;
     @state() private _error: HolidayError | null = null;
@@ -60,12 +137,33 @@ export class OocHolidayModalElement extends UmbModalBaseElement<
         this._hours = sanitizeRanges(holiday.hours);
         this._daysBefore = holiday.daysBefore ?? 0;
         this._daysAfter = holiday.daysAfter ?? 0;
+        this._datesKind = this.data.region ? 'fixed' : holidayKind(holiday);
+        this._regionHoliday = holiday.regionHoliday ? { ...holiday.regionHoliday } : undefined;
+        if (holiday.rule && !holiday.regionHoliday) {
+            const model = parseRule(holiday.rule);
+            if (model) {
+                this._ruleKind = model.kind;
+                this._rule = fieldsFromModel(model);
+            } else {
+                this._customRule = holiday.rule;
+            }
+        }
         this.#seeded = true;
     }
 
     /** One of the chosen region's holidays: name and dates are the registry's, read-only. */
     private get _regionMode(): boolean {
         return !!this.data?.region;
+    }
+
+    private get _today(): string {
+        return todayIso(this.data?.timeZone);
+    }
+
+    /** The rule the controls describe, the stored custom rule while no kind is chosen, or null. */
+    private get _builtRule(): string | null {
+        if (!this._ruleKind) return this._customRule ?? null;
+        return buildRule(modelFromFields(this._ruleKind, this._rule));
     }
 
     private get _current(): Holiday {
@@ -77,9 +175,51 @@ export class OocHolidayModalElement extends UmbModalBaseElement<
             hoursMode: this._hoursMode,
             hours: this._hours,
         };
+
+        const reference = this._datesKind === 'regionHoliday' ? this._regionHoliday : undefined;
+        const rule = this._datesKind === 'rule' ? this._builtRule : null;
+        if (reference || rule) {
+            // The server ignores these dates now but still reads them, so they must stay valid.
+            const fallback = isValidDate(this._start) ? this._start : isValidDate(this._end) ? this._end : this._today;
+            holiday.start = isValidDate(this._start) ? this._start : fallback;
+            holiday.end = isValidDate(this._end) ? this._end : fallback;
+            holiday.repeatYearly = false;
+            if (reference) holiday.regionHoliday = { ...reference };
+            else holiday.rule = rule!;
+        }
+
         if (this._daysBefore > 0) holiday.daysBefore = this._daysBefore;
         if (this._daysAfter > 0) holiday.daysAfter = this._daysAfter;
         return holiday;
+    }
+
+    private get _previewRequest(): OocHolidayPreviewRequest | null {
+        const common = { daysBefore: this._daysBefore, daysAfter: this._daysAfter, years: 3, from: this._today };
+        if (this._datesKind === 'rule') {
+            const rule = this._builtRule;
+            return rule ? { rule, ...common } : null;
+        }
+        if (this._datesKind === 'regionHoliday' && this._regionHoliday) {
+            return { regionHoliday: { ...this._regionHoliday }, ...common };
+        }
+        return null;
+    }
+
+    private _setRuleKind(kind: RuleKind | '') {
+        this._ruleKind = kind;
+        this._customRule = undefined;
+        if (kind === 'easter') this._rule = { ...this._rule, offset: this._rule.offset ?? 0 };
+        if (kind === 'weekday') this._rule = { ...this._rule, nth: this._rule.nth ?? 1 };
+        if (kind === 'everyWeeks') {
+            this._rule = { ...this._rule, weeks: this._rule.weeks ?? 2, since: this._rule.since ?? this._today };
+        }
+    }
+
+    private _setRule(change: Partial<RuleFields>) {
+        const next = { ...this._rule, ...change };
+        // A 5th weekday exists only for "every month"; a single month offers 1st-4th and last.
+        if (next.inMonth !== 'every' && next.nth === 5) next.nth = undefined;
+        this._rule = next;
     }
 
     /** A whole number of days, 0-366; anything unusable is 0. */
@@ -127,7 +267,14 @@ export class OocHolidayModalElement extends UmbModalBaseElement<
     }
 
     private _save() {
-        this._error = validateHoliday(this._current);
+        this._error =
+            this._name.trim().length === 0
+                ? 'nameRequired'
+                : this._datesKind === 'rule' && !this._builtRule
+                  ? 'ruleIncomplete'
+                  : this._datesKind === 'regionHoliday' && !this._regionHoliday
+                    ? 'regionHolidayRequired'
+                    : validateHoliday(this._current);
         if (this._error) return;
 
         this.updateValue({ holiday: this._current });
@@ -151,6 +298,14 @@ export class OocHolidayModalElement extends UmbModalBaseElement<
             display: grid;
             grid-template-columns: 1fr 1fr;
             gap: var(--uui-size-space-3);
+        }
+        .triple {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: var(--uui-size-space-3);
+        }
+        uui-select {
+            width: 100%;
         }
         .hint {
             color: var(--uui-color-text-alt);
@@ -255,6 +410,32 @@ export class OocHolidayModalElement extends UmbModalBaseElement<
                         </uui-input>
                     </div>
 
+                    <div class="field">
+                        <div class="label">${this.localize.term('openOrClosed_fieldDates')}</div>
+                        <uui-button-group class="dates-kind">
+                            ${DATE_KINDS.map(
+                                (kind) => html`<uui-button
+                                    look=${this._datesKind === kind.value ? 'primary' : 'secondary'}
+                                    label=${this.localize.term(kind.key)}
+                                    @click=${() => (this._datesKind = kind.value)}>
+                                    ${this.localize.term(kind.key)}
+                                </uui-button>`,
+                            )}
+                        </uui-button-group>
+                    </div>
+
+                    ${this._datesKind === 'fixed' ? this._renderFixedDates() : ''}
+                    ${this._datesKind === 'rule' ? this._renderRule() : ''}
+                    ${this._datesKind === 'regionHoliday' ? this._renderPublicHoliday() : ''}
+                    ${this._datesKind === 'fixed' ? '' : this._renderDays()}
+                    ${this._datesKind === 'fixed'
+                        ? ''
+                        : html`<ooc-holiday-preview class="field" .request=${this._previewRequest}></ooc-holiday-preview>`}
+        `;
+    }
+
+    private _renderFixedDates() {
+        return html`
                     <div class="field dates">
                         <div>
                             <div class="label">${this.localize.term('openOrClosed_startsOn')}</div>
@@ -296,6 +477,160 @@ export class OocHolidayModalElement extends UmbModalBaseElement<
                         </div>
                     </div>
 
+        `;
+    }
+
+    /** Filled in by the public-holiday task; until then the stored reference is kept as it is. */
+    private _renderPublicHoliday() {
+        return html``;
+    }
+
+    private _monthName(month: number): string {
+        return this.localize.date(`2026-${String(month).padStart(2, '0')}-01T00:00:00Z`, {
+            month: 'long',
+            timeZone: 'UTC',
+        });
+    }
+
+    /** 5 January 2026 is a Monday. */
+    private _weekdayName(weekday: Weekday): string {
+        const day = 5 + WEEKDAYS.indexOf(weekday);
+        return this.localize.date(`2026-01-${String(day).padStart(2, '0')}T00:00:00Z`, {
+            weekday: 'long',
+            timeZone: 'UTC',
+        });
+    }
+
+    private _select(
+        className: string,
+        labelKey: string,
+        value: string,
+        options: Array<{ value: string; name: string }>,
+        onChange: (value: string) => void,
+    ) {
+        return html`<div>
+            <div class="label">${this.localize.term(labelKey)}</div>
+            <uui-select
+                class=${className}
+                label=${this.localize.term(labelKey)}
+                placeholder=" "
+                .value=${value}
+                .options=${options.map((option) => ({ ...option, selected: option.value === value }))}
+                @change=${(e: Event) => onChange((e.target as HTMLSelectElement).value)}></uui-select>
+        </div>`;
+    }
+
+    private _numberInput(
+        className: string,
+        labelKey: string,
+        value: number | undefined,
+        min: number,
+        max: number,
+        onInput: (value: number | undefined) => void,
+    ) {
+        return html`<div>
+            <div class="label">${this.localize.term(labelKey)}</div>
+            <uui-input
+                class=${className}
+                type="number"
+                min=${min}
+                max=${max}
+                .value=${value === undefined || Number.isNaN(value) ? '' : String(value)}
+                label=${this.localize.term(labelKey)}
+                @input=${(e: Event) => onInput(optionalNumber((e.target as HTMLInputElement).value))}></uui-input>
+        </div>`;
+    }
+
+    private _renderRuleControls() {
+        const months = Array.from({ length: 12 }, (_, index) => ({
+            value: String(index + 1),
+            name: this._monthName(index + 1),
+        }));
+        const rule = this._rule;
+
+        switch (this._ruleKind) {
+            case 'date':
+                return html`<div class="field dates">
+                    ${this._select('rule-month', 'openOrClosed_ruleMonth', rule.month ? String(rule.month) : '', months, (v) =>
+                        this._setRule({ month: optionalNumber(v) }),
+                    )}
+                    ${this._numberInput('rule-day', 'openOrClosed_ruleDay', rule.day, 1, 31, (day) => this._setRule({ day }))}
+                </div>`;
+
+            case 'easter':
+                return html`<div class="field">
+                    ${this._numberInput(
+                        'rule-offset',
+                        'openOrClosed_ruleEasterOffset',
+                        rule.offset,
+                        -MAX_EASTER_OFFSET,
+                        MAX_EASTER_OFFSET,
+                        (offset) => this._setRule({ offset }),
+                    )}
+                    <div class="hint">${this.localize.term('openOrClosed_ruleEasterOffsetHint')}</div>
+                </div>`;
+
+            case 'weekday': {
+                const every = rule.inMonth === 'every';
+                const nths = [
+                    ...[1, 2, 3, 4, ...(every ? [5] : [])].map((n) => ({
+                        value: String(n),
+                        name: this.localize.term(`openOrClosed_ruleOrdinal${n}`),
+                    })),
+                    { value: 'last', name: this.localize.term('openOrClosed_ruleLast') },
+                ];
+                const weekdays = WEEKDAYS.map((weekday) => ({ value: weekday, name: this._weekdayName(weekday) }));
+                const inOptions = [...months, { value: 'every', name: this.localize.term('openOrClosed_ruleEveryMonth') }];
+                return html`<div class="field triple">
+                    ${this._select('rule-nth', 'openOrClosed_ruleWhich', rule.nth ? String(rule.nth) : '', nths, (v) =>
+                        this._setRule({ nth: v === 'last' ? 'last' : (optionalNumber(v) as RuleNth | undefined) }),
+                    )}
+                    ${this._select('rule-weekday', 'openOrClosed_ruleWeekday', rule.weekday ?? '', weekdays, (v) =>
+                        this._setRule({ weekday: (v || undefined) as Weekday | undefined }),
+                    )}
+                    ${this._select(
+                        'rule-in',
+                        'openOrClosed_ruleIn',
+                        rule.inMonth === undefined ? '' : String(rule.inMonth),
+                        inOptions,
+                        (v) => this._setRule({ inMonth: v === 'every' ? 'every' : optionalNumber(v) }),
+                    )}
+                </div>`;
+            }
+
+            case 'everyWeeks':
+                return html`<div class="field dates">
+                    ${this._numberInput('rule-weeks', 'openOrClosed_ruleWeeks', rule.weeks, 1, MAX_WEEKS, (weeks) =>
+                        this._setRule({ weeks }),
+                    )}
+                    <div>
+                        <div class="label">${this.localize.term('openOrClosed_ruleSince')}</div>
+                        <uui-input
+                            class="rule-since"
+                            type="date"
+                            .value=${rule.since ?? ''}
+                            label=${this.localize.term('openOrClosed_ruleSince')}
+                            @change=${(e: Event) => this._setRule({ since: (e.target as HTMLInputElement).value })}></uui-input>
+                    </div>
+                </div>`;
+
+            default:
+                return '';
+        }
+    }
+
+    private _renderRule() {
+        const kinds = RULE_KINDS.map((kind) => ({ value: kind.value, name: this.localize.term(kind.key) }));
+        return html`
+            <div class="field">
+                ${this._select('rule-kind', 'openOrClosed_ruleKind', this._ruleKind, kinds, (v) =>
+                    this._setRuleKind(v as RuleKind | ''),
+                )}
+                ${this._customRule && !this._ruleKind
+                    ? html`<div class="hint custom-rule">${this.localize.term('openOrClosed_ruleCustom', this._customRule)}</div>`
+                    : ''}
+            </div>
+            ${this._renderRuleControls()}
         `;
     }
 

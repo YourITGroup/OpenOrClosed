@@ -82,7 +82,9 @@ export type HolidayError =
     | 'startDateInvalid'
     | 'endDateInvalid'
     | 'endBeforeStart'
-    | 'customNeedsHours';
+    | 'customNeedsHours'
+    | 'ruleIncomplete'
+    | 'regionHolidayRequired';
 
 /** Today as ISO `YYYY-MM-DD` in `zone`, or the browser's own timezone (not UTC) when none is given. */
 export function todayIso(zone?: string, now?: Date): string {

@@ -55,6 +55,15 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Rule-based holidays (#91). The engine is MIT. The rule data is CC BY-SA 4.0: this package
+         only references HolidayRules.Data as a dependency and never embeds or redistributes it, so
+         OpenOrClosed stays MIT. The data version is a minimum so sites can take newer rules
+         without an OpenOrClosed release. -->
+    <PackageReference Include="HolidayRules" Version="[1.0.0-preview.1,2.0.0)" />
+    <PackageReference Include="HolidayRules.Data" Version="2026.12.14.1-preview" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The date-anchoring helpers take an explicit "today" so they can be tested deterministically -->
     <InternalsVisibleTo Include="OpenOrClosed.Tests" />
   </ItemGroup>

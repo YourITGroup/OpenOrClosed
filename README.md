@@ -73,6 +73,66 @@ holidays fall back to.
 
 ![Holidays: default holiday hours of 09:00 to 13:00, Christmas Day closed every year, Boxing Day on the default hours, a summer break, and custom Easter hours](GithubFiles/Screenshots/holidays.png)
 
+#### Public holidays
+
+Pick a region (country, then state or region where there is one) in the **Public holidays**
+section above the list, and its public holidays apply without being typed in. Each one can be
+switched off, which leaves that day on normal hours, or given its own hours and extra days before
+or after with ✎. **Show other observances** lists the region's school holidays, bank holidays and
+other observances, which are off until switched on.
+
+Only the changes are stored: a new year's holidays appear by themselves, and a holiday the region
+drops is simply no longer listed.
+
+The data type's **Default Region** setting gives every value without a region of its own a
+starting region, so editors on a single-country site needn't choose one. Choosing **No region** in
+the editor opts a value out.
+
+#### Holidays that repeat by a rule
+
+In the holiday dialog, **Dates** offers *Fixed dates*, *A rule* or *A public holiday*. A rule
+repeats as one of:
+
+- **Same date each year**, such as 26 December;
+- **Days around Easter**, such as 2 days before Easter for Good Friday;
+- **Weekday of a month**: the 1st to 4th or last weekday of a month, or the 1st to 5th or last of
+  every month;
+- **Every N weeks** from a start date.
+
+*A public holiday* picks one holiday from any region's list, such as Chinese New Year from China's,
+and keeps it as a reference, so its date follows the region every year. Rules and picked holidays
+can have **Extra days before** and **Extra days after**, and the dialog previews their next dates.
+
+#### Holiday data and settings
+
+Holiday rules come from [HolidayRules](https://github.com/youritgroup/HolidayRules) (data
+CC BY-SA 4.0, from [date-holidays](https://github.com/commenthol/date-holidays)). The rules bundled
+with the package work offline; a background job also checks the registry for newer files and caches
+them in `umbraco/Data/OpenOrClosed/Holidays`. The settings, with their defaults:
+
+```json
+{
+  "OpenOrClosed": {
+    "Holidays": {
+      "Source": "Rules",
+      "RegistryUrl": "https://youritgroup.github.io/HolidayRules/",
+      "RefreshInterval": "1.00:00:00",
+      "Offline": false
+    }
+  }
+}
+```
+
+- **Source**: `Rules` works dates out with the HolidayRules engine; `Dates` uses the registry's
+  published dates files where they cover a date, and rules otherwise.
+- **RegistryUrl**: the registry to fetch from, such as your own fork.
+- **RefreshInterval**: how often to check for newer files, from a minute to 30 days.
+- **Offline**: never fetch; use the bundled rules only.
+
+The converted value and the Delivery API carry `region`, the stored overrides as `regionHolidays`,
+and `upcoming`: every holiday that applies from today to a year ahead, with its `name`, `start`,
+`end`, `hoursMode`, `hours`, `source` (`own` or `region`) and, for a region's holiday, its `id`.
+
 ## Copying hours within a property
 
 Every day on **Weekly Hours**, and every row on **Holidays**, has a `…` action menu.

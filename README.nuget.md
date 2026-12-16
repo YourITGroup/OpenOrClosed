@@ -46,6 +46,10 @@ such as breakfast, lunch and dinner, when you hover a day.
 Named date ranges that override the weekly schedule. Each holiday uses the shared **Default holiday
 hours**, is closed, or has its own custom hours, and can repeat every year.
 
+Pick a region and its public holidays apply by themselves; switch any off, or give it its own hours.
+Holidays can also repeat by a rule (Easter, the last Sunday of the month, every two weeks) or follow
+one holiday from any region's list.
+
 ![Holidays: default holiday hours of 09:00 to 13:00, Christmas Day closed every year, Boxing Day on the default hours, a summer break, and custom Easter hours](https://raw.githubusercontent.com/umbraco-community/OpenOrClosed/master/GithubFiles/Screenshots/holidays.png)
 
 ### Time zones

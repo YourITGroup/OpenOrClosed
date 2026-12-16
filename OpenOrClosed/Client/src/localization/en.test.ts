@@ -5,6 +5,7 @@ import type { HolidayError } from '../holidays/holiday.js';
 import type { HoursRangeProblem } from '../timeline/time-range.js';
 import { manifests as holidayManifests } from '../holidays/manifest.js';
 import { manifests as weeklyManifests } from '../weekly-hours/manifest.js';
+import { manifests as registryManifests } from '../holiday-registry/manifest.js';
 
 /**
  * Listed explicitly rather than derived: types vanish at runtime, so a test that enumerated them
@@ -85,6 +86,11 @@ const settings = manifests.flatMap((manifest) => manifest.meta?.settings?.proper
 const dictionary = en.openOrClosed as Record<string, unknown>;
 
 describe('manifest localisation references', () => {
+    it('imports the holiday registry manifest in node', () => {
+        // The context is loaded lazily, so importing the manifest pulls in no backoffice runtime.
+        expect(registryManifests.map((manifest) => manifest.type)).toEqual(['globalContext']);
+    });
+
     it('covers every editor and setting', () => {
         // Guards the fixtures below: an empty list would make every other case pass vacuously.
         expect(manifests.filter((manifest) => manifest.meta?.label).length).toBe(2);

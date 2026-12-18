@@ -70,7 +70,12 @@ public class HolidaysConverter : PropertyValueConverterBase, IDeliveryApiPropert
             ? null
             : StoredValueJson.Deserialize<HolidaySchedule>(sourceString);
 
-        Record(stored, propertyType);
+        // Telemetry counts what visitors see: a draft shown in preview isn't in use yet.
+        if (!preview)
+        {
+            Record(stored, propertyType);
+        }
+
         return stored;
     }
 

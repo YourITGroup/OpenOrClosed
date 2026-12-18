@@ -450,10 +450,11 @@ OpenOrClosed sends these keys:
 | `holidays.ruleKinds` | Which kinds of rule holidays use: `date`, `easter`, `weekday`, `everyWeeks`, `custom`. | Basic |
 | `holidays.countries` | The countries whose holidays are in use, as two-letter codes such as `AU`. Never a state or region. | Detailed |
 
-The Holidays keys from `holidays.regions` on cover every Holidays value the site has displayed, previews
-included. Nothing scans your content to find them: the site notes each feature the first time it sees it,
-in `usage.json` and `regions.json` under `umbraco/Data/OpenOrClosed/Holidays/`, so they are kept across
-restarts.
+The keys from `holidays.regions` to `holidays.ruleKinds` cover every published Holidays value the site has
+displayed; a draft seen only in preview doesn't count. `holidays.countries` lists the countries the site has
+looked up holidays for. Nothing scans your content to find them: the site notes each one the first time it
+sees it, in `usage.json` and `regions.json` under `umbraco/Data/OpenOrClosed/Holidays/`, so they are kept
+across restarts.
 
 ## Change Log
 

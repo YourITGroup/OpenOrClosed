@@ -424,6 +424,35 @@ const open = hours.some(h =>
 `opensAtOffset` parses to the same instant in every visitor's browser; `opensAt` is the time on the
 location's clock, for display.
 
+## Telemetry
+
+OpenOrClosed tells us, once a day and anonymously, which of its editors and holiday features a site
+uses, so we know where to spend our time. It never sends content, names, URLs, domains or IP addresses.
+The sending is done by the shared [YourITGroup.PackageTelemetry](https://github.com/YourITGroup/PackageTelemetry#readme)
+package, whose README shows the exact payload, the levels and how long reports are kept.
+
+- It follows Umbraco's **Settings › Telemetry data** level. At **Minimal** nothing is sent.
+- `PackageTelemetry:Packages:OpenOrClosed:Disabled` set to `true` in appsettings leaves OpenOrClosed
+  out; `PackageTelemetry:Disabled` switches it off for every package.
+- Nothing is sent from a site running in the `Development` environment.
+- **Settings › Package telemetry** in the backoffice shows the exact JSON the next report will send.
+
+OpenOrClosed sends these keys:
+
+| Key | What it says | Level |
+|---|---|---|
+| `editors.standardHours`, `editors.specialHours`, `editors.weeklyHours`, `editors.holidays`, `editors.timeZone` | How many data types use each editor. | Basic |
+| `timezones.configured` | Whether any of those data types has a time zone or a zone property set. | Basic |
+| `holidays.source` | `Rules` or `Dates` (`OpenOrClosed:Holidays:Source`). | Basic |
+| `holidays.customRegistry` | Whether `OpenOrClosed:Holidays:RegistryUrl` points somewhere other than the default. Never the address itself. | Basic |
+| `holidays.defaultRegion` | How many Holidays data types have a **Default region**. | Basic |
+| `holidays.regions`, `holidays.overrides`, `holidays.regionReferences`, `holidays.extraDays` | Whether any Holidays value uses a region, changes one of its public holidays, picks a holiday from a region's list, or adds extra days. | Basic |
+| `holidays.ruleKinds` | Which kinds of rule holidays use: `date`, `easter`, `weekday`, `everyWeeks`, `custom`. | Basic |
+| `holidays.countries` | The countries whose holidays are in use, such as `AU`. Never a state or region. | Detailed |
+
+The Holidays keys from `holidays.regions` on cover the values the site has read since it started,
+which on a running site is every published Holidays value; nothing scans your content to find them.
+
 ## Change Log
 
 ### Version 19.1.0-preview.1 and 17.6.0-preview.1
@@ -446,6 +475,9 @@ is for Umbraco 19 and 17.6.0-preview.1 for Umbraco 17 and 18.
   * The Holidays model and the Delivery API gain `region`, `regionHolidays` and `upcoming`.
 * Existing Holidays values read and save unchanged.
 * Depends on the prerelease `HolidayRules` and `HolidayRules.Data` packages.
+* Added anonymous, daily **telemetry** of which editors and holiday features a site uses, through the
+  prerelease `YourITGroup.PackageTelemetry` package. It follows Umbraco's telemetry level and can be
+  switched off in appsettings. See [Telemetry](#telemetry).
 
 ### Version 19.0.0
 

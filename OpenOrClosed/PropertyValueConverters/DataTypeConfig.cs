@@ -35,10 +35,16 @@ internal static class DataTypeConfig
     /// </summary>
     /// <remarks>Accepts a string or an unconverted System.Text.Json string value.</remarks>
     internal static string? Text(IPublishedPropertyType propertyType, string alias)
-    {
-        var config = propertyType.DataType.ConfigurationAs<Dictionary<string, object>>();
+        => Text(propertyType.DataType.ConfigurationAs<Dictionary<string, object>>(), alias);
 
-        if (config?.TryGetValue(alias, out var value) != true)
+    /// <summary>
+    /// Reads a text setting from a data type's stored configuration (<c>IDataType.ConfigurationData</c>),
+    /// trimmed, returning null when it is absent or blank.
+    /// </summary>
+    /// <remarks>Accepts a string or an unconverted System.Text.Json string value.</remarks>
+    internal static string? Text(IDictionary<string, object>? configuration, string alias)
+    {
+        if (configuration?.TryGetValue(alias, out var value) != true)
         {
             return null;
         }

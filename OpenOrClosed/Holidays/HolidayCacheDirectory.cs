@@ -2,7 +2,7 @@ namespace OpenOrClosed.Core.Holidays;
 
 /// <summary>
 /// The on-disk cache of registry files, normally <c>umbraco/Data/OpenOrClosed/Holidays/</c>:
-/// <c>index.json</c>, <c>rules/&lt;CC&gt;.json</c>, <c>dates/&lt;path&gt;.json</c> and <c>regions.json</c>.
+/// <c>index.json</c>, <c>rules/&lt;CC&gt;.json</c>, <c>dates/&lt;path&gt;.json</c>, <c>regions.json</c> and <c>usage.json</c>.
 /// </summary>
 /// <remarks>Each server instance keeps its own copy; the files are identical everywhere.</remarks>
 internal sealed class HolidayCacheDirectory(string root)
@@ -13,6 +13,9 @@ internal sealed class HolidayCacheDirectory(string root)
 
     /// <summary>The regions in use, recorded by the holiday calendar.</summary>
     public string RegionsPath => Path.Combine(Root, "regions.json");
+
+    /// <summary>The holiday features in use, recorded by the Holidays converter for telemetry.</summary>
+    public string UsagePath => Path.Combine(Root, "usage.json");
 
     public string RulesPath(string countryCode) =>
         Path.Combine(Root, "rules", countryCode.ToUpperInvariant() + ".json");

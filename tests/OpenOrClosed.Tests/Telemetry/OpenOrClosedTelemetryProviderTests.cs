@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using OpenOrClosed.Core.Holidays;
@@ -34,12 +35,13 @@ public sealed class OpenOrClosedTelemetryProviderTests : IDisposable
     private readonly List<IDataType> _dataTypes = [];
     private readonly IDataTypeService _dataTypeService = Substitute.For<IDataTypeService>();
     private readonly TestOptionsMonitor<HolidaysSettings> _settings = new(new HolidaysSettings());
-    private readonly HolidayUsage _usage = new();
+    private readonly HolidayUsage _usage;
     private readonly HolidayRegionTracker _regions;
 
     public OpenOrClosedTelemetryProviderTests()
     {
         _regions = new HolidayRegionTracker(_temp.Cache, NullLogger<HolidayRegionTracker>.Instance);
+        _usage = new HolidayUsage(_temp.Cache, NullLogger<HolidayUsage>.Instance);
         _dataTypeService.GetByEditorAliasAsync(Arg.Any<string[]>())
             .Returns(call => Task.FromResult<IEnumerable<IDataType>>(
                 _dataTypes.Where(d => call.Arg<string[]>().Contains(d.EditorAlias)).ToList()));
@@ -250,7 +252,7 @@ public sealed class OpenOrClosedTelemetryProviderTests : IDisposable
         services.AddLogging();
         services.AddSingleton(_temp.Cache);
         services.AddSingleton<HolidayRegionTracker>();
-        services.AddSingleton<HolidayUsage>();
+        services.AddSingleton(provider => new HolidayUsage(provider.GetRequiredService<HolidayCacheDirectory>(), provider.GetRequiredService<ILogger<HolidayUsage>>()));
         services.AddSingleton<Microsoft.Extensions.Options.IOptionsMonitor<HolidaysSettings>>(_settings);
         services.AddSingleton(_dataTypeService);
         using var provider = services.BuildServiceProvider();

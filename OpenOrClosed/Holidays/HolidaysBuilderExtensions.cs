@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Umbraco.Cms.Core.DependencyInjection;
 using Umbraco.Cms.Core.Extensions;
 
@@ -38,7 +39,10 @@ public static class HolidaysBuilderExtensions
         services.AddSingleton<HolidayDatesStore>();
         services.AddSingleton<RegionHolidaySource>();
         services.AddSingleton<HolidayRegionTracker>();
-        services.AddSingleton<HolidayUsage>();
+        // HolidayUsage is public (the converter's constructor takes it) but its constructor is not.
+        services.AddSingleton(provider => new HolidayUsage(
+            provider.GetRequiredService<HolidayCacheDirectory>(),
+            provider.GetRequiredService<ILogger<HolidayUsage>>()));
         services.AddSingleton<IHolidayCalendar, HolidayCalendar>();
 
         services.AddHttpClient(HolidayRegistryRefresher.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(30));

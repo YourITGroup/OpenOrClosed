@@ -1,13 +1,22 @@
 using OpenOrClosed.Core.Holidays;
 using OpenOrClosed.Core.Models;
 using OpenOrClosed.Core.Serialization;
+using OpenOrClosed.Tests.TestDoubles;
 
 namespace OpenOrClosed.Tests.Holidays;
 
 /// <summary>Which holiday features stored values use, for telemetry.</summary>
-public class HolidayUsageTests
+public sealed class HolidayUsageTests : IDisposable
 {
-    private readonly HolidayUsage _usage = new();
+    private readonly TempCacheDirectory _temp = new();
+    private readonly HolidayUsage _usage;
+
+    public HolidayUsageTests() => _usage = Usage();
+
+    public void Dispose() => _temp.Dispose();
+
+    private HolidayUsage Usage(ListLogger<HolidayUsage>? logger = null) =>
+        new(_temp.Cache, logger ?? new ListLogger<HolidayUsage>());
 
     private static HolidaySchedule Value(string json) => StoredValueJson.Deserialize<HolidaySchedule>(json)!;
 
@@ -115,5 +124,51 @@ public class HolidayUsageTests
         _usage.Snapshot().Should().BeEquivalentTo(
             new HolidayUsageSnapshot(true, true, true, true, ["date", "easter", "weekday", "everyWeeks", "custom"]),
             options => options.WithStrictOrdering());
+    }
+
+    [Fact]
+    public void What_was_used_survives_a_restart()
+    {
+        _usage.Record(Value("""{"region":"AU","regionHolidays":[{"id":"x","daysAfter":1}],"holidays":[{"name":"a","regionHoliday":{"region":"AU","id":"y"}},{"name":"b","rule":"easter"}]}"""), null);
+
+        Usage().Snapshot().Should().BeEquivalentTo(
+            new HolidayUsageSnapshot(true, true, true, true, ["easter"]),
+            options => options.WithStrictOrdering());
+    }
+
+    [Fact]
+    public void A_damaged_usage_file_starts_empty_and_is_rewritten()
+    {
+        _temp.Write("usage.json", "{ not json");
+        var logger = new ListLogger<HolidayUsage>();
+        var usage = Usage(logger);
+
+        usage.Snapshot().Should().BeEquivalentTo(new HolidayUsageSnapshot(false, false, false, false, []));
+        logger.Warnings.Should().ContainSingle();
+        usage.Record(Value("""{"region":"AU"}"""), null);
+        Usage().Snapshot().Regions.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Unknown_rule_kinds_in_the_file_are_ignored()
+    {
+        // Written with a byte order mark, as an editor on Windows saves it.
+        _temp.Write("usage.json", """{"overrides":true,"ruleKinds":["easter","someday",null]}""");
+
+        Usage().Snapshot().Should().BeEquivalentTo(new HolidayUsageSnapshot(false, true, false, false, ["easter"]));
+    }
+
+    [Fact]
+    public void An_unwritable_folder_still_records_in_memory()
+    {
+        // A file where the cache folder should be makes every write fail.
+        _temp.Write("blocked", "a file, not a folder");
+        var logger = new ListLogger<HolidayUsage>();
+        var usage = new HolidayUsage(new HolidayCacheDirectory(Path.Combine(_temp.Root, "blocked")), logger);
+
+        usage.Record(Value("""{"region":"AU"}"""), null);
+
+        usage.Snapshot().Regions.Should().BeTrue();
+        logger.Warnings.Should().ContainSingle();
     }
 }

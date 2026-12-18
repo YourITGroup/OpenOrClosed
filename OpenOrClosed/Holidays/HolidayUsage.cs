@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using OpenOrClosed.Core.Extensions;
 using OpenOrClosed.Core.Models;
 
 namespace OpenOrClosed.Core.Holidays;
@@ -46,11 +47,12 @@ public sealed class HolidayUsage
 
         var regions = !string.IsNullOrWhiteSpace(stored.Region ?? defaultRegion);
         var hasOverrides = overrides.Count > 0;
-        var references = holidays.Any(holiday => holiday.RegionHoliday is not null);
+        // Read each holiday as the calendar does: a complete region reference first, then a rule.
+        var references = holidays.Any(HolidayMatching.HasRegionHoliday);
         var extraDays = holidays.Any(holiday => holiday.DaysBefore > 0 || holiday.DaysAfter > 0)
             || overrides.Any(entry => entry.DaysBefore > 0 || entry.DaysAfter > 0);
         var kinds = holidays
-            .Where(holiday => holiday.RegionHoliday is null && !string.IsNullOrWhiteSpace(holiday.Rule))
+            .Where(holiday => !HolidayMatching.HasRegionHoliday(holiday) && HolidayMatching.HasRule(holiday))
             .Select(holiday => RuleKinds.Of(holiday.Rule))
             .ToList();
 

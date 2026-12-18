@@ -126,6 +126,17 @@ public sealed class HolidayUsageTests : IDisposable
             options => options.WithStrictOrdering());
     }
 
+    [Theory]
+    [InlineData("""{}""")]
+    [InlineData("""{"region":"AU"}""")]
+    [InlineData("""{"region":"AU","id":" "}""")]
+    public void A_reference_without_a_region_and_an_id_is_a_rule_as_the_calendar_reads_it(string reference)
+    {
+        _usage.Record(Value($$"""{"holidays":[{"name":"x","regionHoliday":{{reference}},"rule":"easter"}]}"""), null);
+
+        _usage.Snapshot().Should().BeEquivalentTo(new HolidayUsageSnapshot(false, false, false, false, ["easter"]));
+    }
+
     [Fact]
     public void What_was_used_survives_a_restart()
     {

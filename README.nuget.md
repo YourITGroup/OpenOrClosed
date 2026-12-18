@@ -60,6 +60,13 @@ labelled with that zone, "today" follows it, and the models and Delivery API gai
 
 ![The Time Zone property editor, searched for "Australia/", listing each zone with its current offset](https://raw.githubusercontent.com/umbraco-community/OpenOrClosed/master/GithubFiles/Screenshots/time-zone.png)
 
+## Telemetry
+
+OpenOrClosed sends an anonymous daily report of which editors and holiday features a site uses. It
+follows Umbraco's **Settings › Telemetry data** level, never sends content, names or URLs, and can be
+switched off with `PackageTelemetry:Packages:OpenOrClosed:Disabled`. See
+[Telemetry](https://github.com/umbraco-community/OpenOrClosed#telemetry) in the full README for every key.
+
 ## Change Log
 
 ### Version 17.1.2

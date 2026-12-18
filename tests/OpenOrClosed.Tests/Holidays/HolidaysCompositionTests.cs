@@ -52,6 +52,60 @@ public sealed class HolidaysCompositionTests : IDisposable
     }
 
     [Fact]
+    public void The_converter_records_what_it_reads()
+    {
+        using var provider = Services();
+        var usage = provider.GetRequiredService<HolidayUsage>();
+        var converter = ActivatorUtilities.CreateInstance<HolidaysConverter>(provider);
+
+        converter.ConvertSourceToIntermediate(
+            TestDoubles.PublishedElementStub.For(),
+            TestDoubles.PropertyTypeStub.For(
+                Core.PropertyEditors.HolidaysPropertyEditor.EditorAlias,
+                new Dictionary<string, object> { ["defaultRegion"] = "AU" }),
+            """{"holidays":[{"name":"x","rule":"easter"}]}""",
+            false);
+
+        usage.Snapshot().Regions.Should().BeTrue();
+        usage.Snapshot().RuleKinds.Should().Equal("easter");
+    }
+
+    [Fact]
+    public void An_empty_value_on_a_data_type_with_a_default_region_uses_regions()
+    {
+        using var provider = Services();
+        var usage = provider.GetRequiredService<HolidayUsage>();
+        var converter = ActivatorUtilities.CreateInstance<HolidaysConverter>(provider);
+
+        converter.ConvertSourceToIntermediate(
+            TestDoubles.PublishedElementStub.For(),
+            TestDoubles.PropertyTypeStub.For(
+                Core.PropertyEditors.HolidaysPropertyEditor.EditorAlias,
+                new Dictionary<string, object> { ["defaultRegion"] = "AU" }),
+            null,
+            false);
+
+        usage.Snapshot().Regions.Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_value_converted_for_preview_is_not_recorded()
+    {
+        using var provider = Services();
+        var usage = provider.GetRequiredService<HolidayUsage>();
+        var converter = ActivatorUtilities.CreateInstance<HolidaysConverter>(provider);
+
+        var converted = converter.ConvertSourceToIntermediate(
+            TestDoubles.PublishedElementStub.For(),
+            TestDoubles.PropertyTypeStub.For(Core.PropertyEditors.HolidaysPropertyEditor.EditorAlias),
+            """{"region":"AU","holidays":[{"name":"x","rule":"easter"}]}""",
+            preview: true);
+
+        converted.Should().NotBeNull();
+        usage.Snapshot().Should().BeEquivalentTo(new HolidayUsageSnapshot(false, false, false, false, []));
+    }
+
+    [Fact]
     public void Composer_IsDiscoverable()
     {
         typeof(HolidaysComposer).IsPublic.Should().BeTrue();

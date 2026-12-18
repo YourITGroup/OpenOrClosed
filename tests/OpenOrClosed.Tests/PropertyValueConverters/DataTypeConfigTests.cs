@@ -92,4 +92,23 @@ public class DataTypeConfigTests
 
     [Fact]
     public void Text_AbsentIsNull() => ReadText(null).Should().BeNull();
+
+    [Fact]
+    public void Text_reads_a_configuration_dictionary()
+    {
+        var configuration = new Dictionary<string, object>
+        {
+            ["plain"] = " AU ",
+            ["json"] = System.Text.Json.JsonSerializer.SerializeToElement("NZ"),
+            ["blank"] = " ",
+            ["number"] = 5,
+        };
+
+        DataTypeConfig.Text(configuration, "plain").Should().Be("AU");
+        DataTypeConfig.Text(configuration, "json").Should().Be("NZ");
+        DataTypeConfig.Text(configuration, "blank").Should().BeNull();
+        DataTypeConfig.Text(configuration, "number").Should().BeNull();
+        DataTypeConfig.Text(configuration, "missing").Should().BeNull();
+        DataTypeConfig.Text((IDictionary<string, object>?)null, "plain").Should().BeNull();
+    }
 }

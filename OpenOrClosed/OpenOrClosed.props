@@ -62,6 +62,13 @@
     <PackageReference Include="HolidayRules" Version="[1.0.0-preview.1,2.0.0)" />
     <PackageReference Include="HolidayRules.Data" Version="2026.12.14.1-preview" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Anonymous, daily feature-use telemetry, following the site's Umbraco telemetry level and
+         switchable off in appsettings. The shared sender (MIT) does the sending and shows the exact
+         JSON in Settings › Package telemetry: https://github.com/YourITGroup/PackageTelemetry#readme
+         OpenOrClosed adds only its own features (Telemetry/OpenOrClosedTelemetryProvider.cs). -->
+    <PackageReference Include="YourITGroup.PackageTelemetry" Version="[1.0.0-preview.1,2.0.0)" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- The date-anchoring helpers take an explicit "today" so they can be tested deterministically -->

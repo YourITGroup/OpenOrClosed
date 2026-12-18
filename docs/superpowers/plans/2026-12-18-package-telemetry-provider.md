@@ -143,7 +143,7 @@ What each flag means, for one stored value:
 | Key | Value | Level |
 |---|---|---|
 | `editors.standardHours`, `editors.specialHours`, `editors.weeklyHours`, `editors.holidays`, `editors.timeZone` | count of data types with that editor alias (0 included) | Basic |
-| `timeZones.configured` | any of those data types has a non-blank `timeZone` or `timeZoneProperty` setting | Basic |
+| `timezones.configured` | any of those data types has a non-blank `timeZone` or `timeZoneProperty` setting | Basic |
 | `holidays.source` | `Source.ToString()`: `Rules` or `Dates` | Basic |
 | `holidays.customRegistry` | `RegistryBase` differs from `new HolidaysSettings().RegistryBase` | Basic |
 | `holidays.defaultRegion` | count of Holidays data types with a non-blank `defaultRegion` | Basic |

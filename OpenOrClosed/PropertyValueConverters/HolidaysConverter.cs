@@ -19,6 +19,7 @@ public class HolidaysConverter : PropertyValueConverterBase, IDeliveryApiPropert
     private readonly IHolidayCalendar? calendar;
     private readonly IVariationContextAccessor? variationContextAccessor;
     private readonly IDefaultCultureAccessor? defaultCultureAccessor;
+    private readonly HolidayUsage? usage;
 
     /// <summary>Without a calendar: own fixed holidays only, and no <see cref="HolidaySchedule.Upcoming"/>.</summary>
     public HolidaysConverter(ILogger<HolidaysConverter>? logger = null)
@@ -33,12 +34,14 @@ public class HolidaysConverter : PropertyValueConverterBase, IDeliveryApiPropert
         ILogger<HolidaysConverter>? logger,
         IHolidayCalendar? calendar = null,
         IVariationContextAccessor? variationContextAccessor = null,
-        IDefaultCultureAccessor? defaultCultureAccessor = null)
+        IDefaultCultureAccessor? defaultCultureAccessor = null,
+        HolidayUsage? usage = null)
     {
         this.logger = logger;
         this.calendar = calendar;
         this.variationContextAccessor = variationContextAccessor;
         this.defaultCultureAccessor = defaultCultureAccessor;
+        this.usage = usage;
     }
 
     public override bool IsConverter(IPublishedPropertyType propertyType)
@@ -55,16 +58,38 @@ public class HolidaysConverter : PropertyValueConverterBase, IDeliveryApiPropert
     /// <summary>
     /// Deserializes the stored value. This is cached for the lifetime of the element, so it must
     /// stay free of anything time-dependent - see <see cref="Project"/>. Holiday dates are resolved
-    /// there, never here.
+    /// there, never here. It is also where <see cref="HolidayUsage"/> learns which features the value
+    /// uses: once per element, not on every request.
     /// </summary>
     public override object? ConvertSourceToIntermediate(
         IPublishedElement owner, IPublishedPropertyType propertyType, object? source, bool preview)
     {
         var sourceString = source?.ToString();
 
-        return string.IsNullOrWhiteSpace(sourceString)
+        var stored = string.IsNullOrWhiteSpace(sourceString)
             ? null
             : StoredValueJson.Deserialize<HolidaySchedule>(sourceString);
+
+        Record(stored, propertyType);
+        return stored;
+    }
+
+    // Telemetry must never cost a page its value.
+    private void Record(HolidaySchedule? stored, IPublishedPropertyType propertyType)
+    {
+        if (usage is null || stored is null)
+        {
+            return;
+        }
+
+        try
+        {
+            usage.Record(stored, DataTypeConfig.Text(propertyType, Constants.PropertyEditors.PreValues.DefaultRegion));
+        }
+        catch (Exception exception)
+        {
+            logger?.LogDebug(exception, "Could not record which holiday features a value uses.");
+        }
     }
 
     public override object? ConvertIntermediateToObject(

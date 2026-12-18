@@ -38,6 +38,7 @@ public static class HolidaysBuilderExtensions
         services.AddSingleton<HolidayDatesStore>();
         services.AddSingleton<RegionHolidaySource>();
         services.AddSingleton<HolidayRegionTracker>();
+        services.AddSingleton<HolidayUsage>();
         services.AddSingleton<IHolidayCalendar, HolidayCalendar>();
 
         services.AddHttpClient(HolidayRegistryRefresher.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(30));

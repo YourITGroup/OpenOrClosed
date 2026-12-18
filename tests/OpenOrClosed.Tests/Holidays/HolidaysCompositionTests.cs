@@ -52,6 +52,25 @@ public sealed class HolidaysCompositionTests : IDisposable
     }
 
     [Fact]
+    public void The_converter_records_what_it_reads()
+    {
+        using var provider = Services();
+        var usage = provider.GetRequiredService<HolidayUsage>();
+        var converter = ActivatorUtilities.CreateInstance<HolidaysConverter>(provider);
+
+        converter.ConvertSourceToIntermediate(
+            TestDoubles.PublishedElementStub.For(),
+            TestDoubles.PropertyTypeStub.For(
+                Core.PropertyEditors.HolidaysPropertyEditor.EditorAlias,
+                new Dictionary<string, object> { ["defaultRegion"] = "AU" }),
+            """{"holidays":[{"name":"x","rule":"easter"}]}""",
+            false);
+
+        usage.Snapshot().Regions.Should().BeTrue();
+        usage.Snapshot().RuleKinds.Should().Equal("easter");
+    }
+
+    [Fact]
     public void Composer_IsDiscoverable()
     {
         typeof(HolidaysComposer).IsPublic.Should().BeTrue();

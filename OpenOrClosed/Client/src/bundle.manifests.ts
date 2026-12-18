@@ -1,5 +1,6 @@
 import { manifests as clipboard } from './clipboard/manifest'
 import { manifests as copyTargets } from './copy-targets/manifest'
+import { manifests as holidayRegistry } from './holiday-registry/manifest'
 import { manifests as holidays } from './holidays/manifest'
 import { manifests as localization } from './localization/manifest'
 import { manifests as presetHours } from './preset-hours/manifest'
@@ -15,6 +16,7 @@ import { manifests as weeklyHours } from './weekly-hours/manifest'
 export const manifests: Array<UmbExtensionManifest> = [
   // First, so the dictionary is registered before anything resolves against it.
   ...localization,
+  ...holidayRegistry,
   ...timeZone,
   ...standardHours,
   ...specialHours,

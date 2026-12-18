@@ -1,0 +1,13 @@
+[
+    { "model": { "kind": "date", "month": 12, "day": 25 }, "rule": "12-25", "from": "2026-01-01", "to": "2027-12-31", "starts": ["2026-12-25", "2027-12-25"] },
+    { "model": { "kind": "easter", "offset": 0 }, "rule": "easter", "from": "2026-01-01", "to": "2027-12-31", "starts": ["2026-04-05", "2027-03-28"] },
+    { "model": { "kind": "easter", "offset": -2 }, "rule": "easter -2", "from": "2026-01-01", "to": "2027-12-31", "starts": ["2026-04-03", "2027-03-26"] },
+    { "model": { "kind": "easter", "offset": 1 }, "rule": "easter 1", "from": "2026-01-01", "to": "2027-12-31", "starts": ["2026-04-06", "2027-03-29"] },
+    { "model": { "kind": "weekday", "nth": 1, "weekday": "monday", "month": 6 }, "rule": "1st monday in June", "from": "2026-01-01", "to": "2027-12-31", "starts": ["2026-06-01", "2027-06-07"] },
+    { "model": { "kind": "weekday", "nth": 2, "weekday": "tuesday", "month": 3 }, "rule": "2nd tuesday in March", "from": "2026-01-01", "to": "2027-12-31", "starts": ["2026-03-10", "2027-03-09"] },
+    { "model": { "kind": "weekday", "nth": "last", "weekday": "monday", "month": 5 }, "rule": "monday before 06-01", "from": "2026-01-01", "to": "2027-12-31", "starts": ["2026-05-25", "2027-05-31"] },
+    { "model": { "kind": "weekday", "nth": "last", "weekday": "monday", "month": 12 }, "rule": "monday before 01-01", "from": "2026-01-01", "to": "2027-12-31", "starts": ["2026-12-28", "2027-12-27"] },
+    { "model": { "kind": "weekday", "nth": 1, "weekday": "monday", "month": "every" }, "rule": "1st monday in every month", "from": "2026-01-01", "to": "2026-03-31", "starts": ["2026-01-05", "2026-02-02", "2026-03-02"] },
+    { "model": { "kind": "weekday", "nth": "last", "weekday": "sunday", "month": "every" }, "rule": "last sunday in every month", "from": "2026-01-01", "to": "2026-03-31", "starts": ["2026-01-25", "2026-02-22", "2026-03-29"] },
+    { "model": { "kind": "everyWeeks", "weeks": 2, "since": "2027-01-07" }, "rule": "every 2 weeks since 2027-01-07", "from": "2027-01-01", "to": "2027-02-28", "starts": ["2027-01-07", "2027-01-21", "2027-02-04", "2027-02-18"] }
+]

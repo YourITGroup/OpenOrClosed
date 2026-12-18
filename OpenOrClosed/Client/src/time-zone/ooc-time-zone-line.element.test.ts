@@ -91,7 +91,7 @@ describe('zone line', () => {
     it('data type zone only', async () => {
         const { host } = await mountLine({ timeZone: 'Australia/Sydney' }, {});
 
-        await text(host, /timeZoneLineDataType/);
+        await text(host, /from data type/);
         expect(host.zoneState).toEqual({ zone: 'Australia/Sydney', source: 'dataType', settled: true });
         expect(await termCalls(host)).toEqual([
             ['openOrClosed_timeZoneLineDataType', SYDNEY, expect.stringMatching(/^UTC[+-]\d\d:\d\d$/)],

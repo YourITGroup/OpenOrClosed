@@ -89,7 +89,7 @@ describe('time zone editor', () => {
         expect(options).toHaveLength(3);
         // Without a registered dictionary the localised suffix renders as its key.
         const tokyo = options.find((option) => (option as HTMLElement & { value: string }).value === 'Asia/Tokyo');
-        expect(tokyo?.textContent).toMatch(/Asia\/Tokyo \(UTC\+09:00\) \(.*timeZoneNotAllowed\)/);
+        expect(tokyo?.textContent).toMatch(/Asia\/Tokyo \(UTC\+09:00\) \(not allowed\)/);
         expect(element.value).toBe('Asia/Tokyo');
         expect(changes()).toBe(0);
     });
@@ -131,7 +131,7 @@ describe('time zone editor', () => {
         const stored = $$('uui-combobox-list-option').find(
             (option) => (option as HTMLElement & { value: string }).value === 'Not/AZone',
         );
-        expect(stored?.textContent?.trim()).toMatch(/^Not\/AZone \(.*timeZoneNotAllowed\)$/);
+        expect(stored?.textContent?.trim()).toBe('Not/AZone (not allowed)');
         expect(element.value).toBe('Not/AZone');
         expect(changes()).toBe(0);
     });

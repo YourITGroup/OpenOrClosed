@@ -6,7 +6,13 @@ import {
     endFollowingStart,
     holidayConsistencyError,
     formatDateRange,
+    holidayForRegionRow,
+    holidayKind,
     isExpired,
+    isRegionHolidayEnabled,
+    overrideFor,
+    overrideFromRegionHoliday,
+    withOverride,
     isValidDate,
     sanitizeSchedule,
     sortHolidays,
@@ -407,5 +413,207 @@ describe('duplicateHoliday', () => {
         copy.hours[0].start = '06:00';
 
         expect(source.hours[0].start).toBe('09:00');
+    });
+});
+
+describe('step 3 fields', () => {
+    const range = { start: '09:00', end: '17:00', label: null, byAppointmentOnly: false };
+
+    it('round-trips a value saved before step 3 unchanged', () => {
+        const legacy = {
+            defaultHours: [range],
+            holidays: [
+                {
+                    name: 'Xmas',
+                    start: '2026-12-25',
+                    end: '2026-12-25',
+                    repeatYearly: true,
+                    hoursMode: 'closed',
+                    hours: [],
+                },
+            ],
+        };
+
+        const result = sanitizeSchedule(legacy);
+
+        expect(JSON.stringify(result)).toBe(JSON.stringify(legacy));
+        expect('region' in result).toBe(false);
+        expect('regionHolidays' in result).toBe(false);
+    });
+
+    it('keeps region, "" region and overrides', () => {
+        expect(sanitizeSchedule({ region: 'au/vic ' }).region).toBe('AU/VIC');
+        expect(sanitizeSchedule({ region: '' }).region).toBe('');
+
+        const result = sanitizeSchedule({
+            regionHolidays: [
+                { id: 'b', enabled: false },
+                { enabled: true },
+                { id: 'a', daysBefore: 500, daysAfter: -1 },
+            ],
+        });
+
+        expect(result.regionHolidays).toEqual([
+            { id: 'b', enabled: false },
+            { id: 'a', daysBefore: 366 },
+        ]);
+    });
+
+    it('keeps rule and regionHoliday holidays even with unusable dates', () => {
+        const result = sanitizeSchedule({
+            holidays: [
+                { name: 'Easter', rule: ' easter -2 ', start: '', end: 'x' },
+                {
+                    name: 'CNY',
+                    regionHoliday: { region: 'cn', id: 'spring-festival' },
+                    start: '2027-02-06',
+                    end: '2027-02-06',
+                },
+            ],
+        });
+
+        expect(result.holidays[0]).toMatchObject({ rule: 'easter -2', start: '2000-01-01', end: '2000-01-01' });
+        expect(result.holidays[1].regionHoliday).toEqual({ region: 'CN', id: 'spring-festival' });
+    });
+
+    it('drops blank rule and incomplete regionHoliday, making the holiday fixed', () => {
+        const result = sanitizeSchedule({
+            holidays: [
+                { name: 'A', rule: '', start: '2026-01-01', end: '2026-01-01' },
+                { name: 'B', regionHoliday: { region: 'CN' }, start: '2026-01-01', end: '2026-01-01' },
+                { name: 'C', rule: '', start: 'bad', end: 'bad' },
+            ],
+        });
+
+        expect(result.holidays).toHaveLength(2);
+        expect('rule' in result.holidays[0]).toBe(false);
+        expect('regionHoliday' in result.holidays[1]).toBe(false);
+        expect(holidayKind(result.holidays[0])).toBe('fixed');
+    });
+
+    it('regionHoliday wins over rule', () => {
+        const [only] = sanitizeSchedule({
+            holidays: [
+                {
+                    name: 'X',
+                    rule: 'easter',
+                    regionHoliday: { region: 'CN', id: 'x' },
+                    start: '2026-01-01',
+                    end: '2026-01-01',
+                },
+            ],
+        }).holidays;
+
+        expect(holidayKind(only)).toBe('regionHoliday');
+        expect('rule' in only).toBe(false);
+    });
+
+    it('keeps days on holidays, clamped and omitted when 0', () => {
+        const [only] = sanitizeSchedule({
+            holidays: [{ name: 'X', rule: 'easter', daysBefore: 0, daysAfter: 3.7, start: '', end: '' }],
+        }).holidays;
+
+        expect('daysBefore' in only).toBe(false);
+        expect(only.daysAfter).toBe(3);
+    });
+
+    it('never expires rule or regionHoliday holidays', () => {
+        expect(isExpired(holiday({ rule: 'easter', end: '2000-01-01' }), '2026-12-20')).toBe(false);
+        expect(
+            isExpired(holiday({ regionHoliday: { region: 'CN', id: 'x' }, end: '2000-01-01' }), '2026-12-20'),
+        ).toBe(false);
+    });
+
+    it('validates rule and regionHoliday holidays without dates', () => {
+        expect(validateHoliday(holiday({ name: 'Easter', rule: 'easter', start: '', end: '' }))).toBeNull();
+        expect(
+            validateHoliday(holiday({ name: 'CNY', regionHoliday: { region: 'CN', id: 'x' }, start: '', end: '' })),
+        ).toBeNull();
+    });
+
+    it('sorts fixed holidays by start, then others by name', () => {
+        const sorted = sortHolidays([
+            holiday({ name: 'Zed', rule: 'easter', start: '2000-01-01' }),
+            holiday({ name: 'Late', start: '2026-12-01', end: '2026-12-01' }),
+            holiday({ name: 'Alpha', regionHoliday: { region: 'CN', id: 'x' }, start: '2000-01-01' }),
+            holiday({ name: 'Early', start: '2026-01-01', end: '2026-01-01' }),
+        ]);
+
+        expect(sorted.map((h) => h.name)).toEqual(['Early', 'Late', 'Alpha', 'Zed']);
+    });
+
+    it('isRegionHolidayEnabled: public on, others off, override wins', () => {
+        expect(isRegionHolidayEnabled('public')).toBe(true);
+        expect(isRegionHolidayEnabled('school')).toBe(false);
+        expect(isRegionHolidayEnabled('public', { id: 'a', enabled: false })).toBe(false);
+        expect(isRegionHolidayEnabled('school', { id: 'a', enabled: true })).toBe(true);
+        expect(isRegionHolidayEnabled('public', { id: 'a', daysAfter: 1 })).toBe(true);
+    });
+
+    it('overrideFor returns the last entry with that id', () => {
+        expect(
+            overrideFor([{ id: 'a', enabled: false }, { id: 'b' }, { id: 'a', daysAfter: 2 }], 'a'),
+        ).toEqual({ id: 'a', daysAfter: 2 });
+        expect(overrideFor(undefined, 'a')).toBeUndefined();
+    });
+
+    it('withOverride prunes overrides that say nothing', () => {
+        expect(withOverride([{ id: 'boxing-day', enabled: false }], { id: 'boxing-day', enabled: true }, 'public')).toEqual(
+            [],
+        );
+        expect(withOverride([], { id: 'term-4-holidays', enabled: true }, 'school')).toEqual([
+            { id: 'term-4-holidays', enabled: true },
+        ]);
+        expect(
+            withOverride([{ id: 'a', enabled: false }, { id: 'a', daysAfter: 1 }], { id: 'a', daysAfter: 2 }, 'public'),
+        ).toEqual([{ id: 'a', daysAfter: 2 }]);
+        expect(
+            withOverride([], { id: 'a', name: ' ', daysBefore: 0, hoursMode: 'default', hours: [] }, 'public'),
+        ).toEqual([]);
+    });
+
+    it('withOverride keeps other overrides in place', () => {
+        expect(withOverride([{ id: 'x', enabled: false }], { id: 'a', hoursMode: 'closed' }, 'public')).toEqual([
+            { id: 'x', enabled: false },
+            { id: 'a', hoursMode: 'closed' },
+        ]);
+    });
+
+    it('holidayForRegionRow builds the dialog holiday from a row and its override', () => {
+        const row = { id: 'boxing-day', name: 'Boxing Day', start: '2026-12-26', end: '2026-12-26' };
+
+        expect(holidayForRegionRow(row)).toEqual({
+            name: 'Boxing Day',
+            start: '2026-12-26',
+            end: '2026-12-26',
+            repeatYearly: false,
+            hoursMode: 'default',
+            hours: [],
+        });
+        expect(
+            holidayForRegionRow(row, { id: 'boxing-day', name: 'Boxing', daysAfter: 1, hoursMode: 'custom', hours: [range] }),
+        ).toMatchObject({ name: 'Boxing', daysAfter: 1, hoursMode: 'custom', hours: [range] });
+    });
+
+    it('overrideFromRegionHoliday keeps enabled and name, takes days and hours', () => {
+        const edited = holiday({ name: 'Ignored', daysBefore: 2, hoursMode: 'custom', hours: [range] });
+
+        expect(
+            overrideFromRegionHoliday({ id: 'a', enabled: true, name: 'Kept', daysAfter: 5 }, 'a', edited, 'school'),
+        ).toEqual({ id: 'a', enabled: true, name: 'Kept', daysBefore: 2, hoursMode: 'custom', hours: [range] });
+        expect(overrideFromRegionHoliday(undefined, 'a', holiday({ hoursMode: 'closed' }), 'public')).toEqual({
+            id: 'a',
+            hoursMode: 'closed',
+        });
+    });
+
+    it('duplicateHoliday copies rule and regionHoliday', () => {
+        const copy = duplicateHoliday(holiday({ rule: 'easter', daysAfter: 1 }), [], 'copy');
+        expect(copy).toMatchObject({ rule: 'easter', daysAfter: 1 });
+
+        const reference = { region: 'CN', id: 'x' };
+        const copied = duplicateHoliday(holiday({ regionHoliday: reference }), [], 'copy');
+        expect(copied.regionHoliday).toEqual(reference);
+        expect(copied.regionHoliday).not.toBe(reference);
     });
 });

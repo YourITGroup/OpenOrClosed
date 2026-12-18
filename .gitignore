@@ -392,3 +392,6 @@ OpenOrClosed.TestSite.V19/umbraco-package-schema.json
 
 # Root build output
 /build-out/
+
+# Holiday registry cache (#91)
+**/umbraco/Data/OpenOrClosed/

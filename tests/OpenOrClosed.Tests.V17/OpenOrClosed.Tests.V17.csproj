@@ -21,4 +21,9 @@
     <ProjectReference Include="..\..\OpenOrClosed\OpenOrClosed.V17.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Shared with the client's rule tests: the rule strings the editor writes, and their dates. -->
+    <None Include="..\..\OpenOrClosed\Client\src\holidays\rule-contract.json" Link="Holidays\rule-contract.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

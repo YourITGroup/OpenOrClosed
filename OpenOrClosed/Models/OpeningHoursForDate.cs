@@ -14,6 +14,12 @@ public sealed class OpeningHoursForDate
     /// <summary>Set when a holiday applied on this date, otherwise null.</summary>
     public Holiday? Holiday { get; init; }
 
+    /// <summary>Whether <see cref="Holiday"/> is the editor's own or the region's; null when no holiday applied.</summary>
+    public HolidaySource? HolidaySource { get; init; }
+
+    /// <summary>The region holiday's id (such as <c>boxing-day-substitute</c>) when the holiday came from a region's list.</summary>
+    public string? RegionHolidayId { get; init; }
+
     /// <summary>The IANA zone the hours are in, or null when none is configured.</summary>
     public string? TimeZone { get; init; }
 

@@ -29,3 +29,36 @@ if (!('attachInternals' in HTMLElement.prototype)) {
         },
     });
 }
+
+/**
+ * happy-dom has no SVGAElement, and the backoffice router's window click handler tests
+ * `instanceof SVGAElement` on every click - so clicking any uui-button would reject. Nothing here is
+ * ever an SVG link, so an empty class answers that test truthfully.
+ */
+if (!('SVGAElement' in globalThis)) {
+    (globalThis as Record<string, unknown>).SVGAElement = class SVGAElement {};
+}
+
+/**
+ * English, registered as the backoffice does (sections flattened to `<section>_<key>`): Umbraco's
+ * own, for the built-in keys the editors use (general_name, buttons_save, ...), then the package's.
+ * Components render real text, so a test asserts what an editor reads.
+ */
+import { umbLocalizationManager } from '@umbraco-cms/backoffice/localization-api';
+// Not in the package's exports map, so reached by path; test-only.
+import core from '../../node_modules/@umbraco-cms/backoffice/dist-cms/assets/lang/en.js';
+import en from '../localization/en.js';
+
+const flatten = (dictionary: Record<string, Record<string, unknown>>) =>
+    Object.fromEntries(
+        Object.entries(dictionary).flatMap(([section, entries]) =>
+            Object.entries(entries).map(([key, value]) => [`${section}_${key}`, value]),
+        ),
+    );
+
+umbLocalizationManager.registerLocalization({
+    $code: 'en',
+    $dir: 'ltr',
+    ...flatten(core as Record<string, Record<string, unknown>>),
+    ...flatten(en as Record<string, Record<string, unknown>>),
+} as never);

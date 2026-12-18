@@ -448,10 +448,11 @@ OpenOrClosed sends these keys:
 | `holidays.defaultRegion` | How many Holidays data types have a **Default region**. | Basic |
 | `holidays.regions`, `holidays.overrides`, `holidays.regionReferences`, `holidays.extraDays` | Whether any Holidays value uses a region, changes one of its public holidays, picks a holiday from a region's list, or adds extra days. | Basic |
 | `holidays.ruleKinds` | Which kinds of rule holidays use: `date`, `easter`, `weekday`, `everyWeeks`, `custom`. | Basic |
-| `holidays.countries` | The countries whose holidays are in use, such as `AU`. Never a state or region. | Detailed |
+| `holidays.countries` | The countries whose holidays are in use, as two-letter codes such as `AU`. Never a state or region. | Detailed |
 
-The Holidays keys from `holidays.regions` on cover the values the site has read since it started,
-which on a running site is every published Holidays value; nothing scans your content to find them.
+The Holidays keys from `holidays.regions` to `holidays.ruleKinds` cover the Holidays values the site has
+displayed since it last started, previews included. Nothing scans your content to find them, so after a
+restart they fill in again as pages are visited. `holidays.countries` is kept across restarts.
 
 ## Change Log
 

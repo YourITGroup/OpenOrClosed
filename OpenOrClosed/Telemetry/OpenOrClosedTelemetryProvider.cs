@@ -87,16 +87,21 @@ internal sealed class OpenOrClosedTelemetryProvider(
         }
     }
 
-    /// <summary>The country part of each region in use (<c>AU</c> from <c>AU/VIC</c>), never the state or region.</summary>
+    /// <summary>
+    /// The country part of each region in use (<c>AU</c> from <c>AU/VIC</c>), never the state or region.
+    /// Only two-letter codes go: a value can hold any text, and anything else could name someone.
+    /// </summary>
     private List<string> Countries() =>
     [
         .. regions.Regions
             .Select(path => path.Split('/')[0].Trim())
-            .Where(country => country.Length > 0)
+            .Where(IsCountryCode)
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
             .Take(MaxCountries),
     ];
+
+    private static bool IsCountryCode(string text) => text.Length == 2 && text.All(char.IsAsciiLetterUpper);
 
     private static string Version()
     {

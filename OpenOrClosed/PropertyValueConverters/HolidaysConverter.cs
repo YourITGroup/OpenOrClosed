@@ -77,14 +77,15 @@ public class HolidaysConverter : PropertyValueConverterBase, IDeliveryApiPropert
     // Telemetry must never cost a page its value.
     private void Record(HolidaySchedule? stored, IPublishedPropertyType propertyType)
     {
-        if (usage is null || stored is null)
+        if (usage is null)
         {
             return;
         }
 
         try
         {
-            usage.Record(stored, DataTypeConfig.Text(propertyType, Constants.PropertyEditors.PreValues.DefaultRegion));
+            // An empty value still shows the data type's default region (see Project), so it counts.
+            usage.Record(stored ?? new HolidaySchedule(), DataTypeConfig.Text(propertyType, Constants.PropertyEditors.PreValues.DefaultRegion));
         }
         catch (Exception exception)
         {

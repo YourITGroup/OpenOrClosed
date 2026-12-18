@@ -199,11 +199,24 @@ public sealed class OpenOrClosedTelemetryProviderTests : IDisposable
     {
         for (var n = 0; n < 150; n++)
         {
-            _regions.Record($"C{n:000}/X");
+            _regions.Record($"{TwoLetters(n)}/X");
         }
 
         (await Feature("holidays.countries")).AsList().Should().HaveCount(100).And.BeInAscendingOrder(StringComparer.Ordinal);
     }
+
+    [Fact]
+    public async Task Countries_are_only_two_letter_codes()
+    {
+        _regions.Record("AU/VIC");
+        _regions.Record("ACMEFOODS/HQ");
+        _regions.Record(new string('Z', 120) + "/X");
+        _regions.Record("A1/X");
+
+        (await Feature("holidays.countries")).AsList().Should().Equal("AU");
+    }
+
+    private static string TwoLetters(int n) => $"{(char)('A' + n / 26)}{(char)('A' + n % 26)}";
 
     [Fact]
     public async Task Every_feature_passes_the_contract()
@@ -213,7 +226,7 @@ public sealed class OpenOrClosedTelemetryProviderTests : IDisposable
         RecordValue("""{"region":"AU","regionHolidays":[{"id":"x","daysAfter":1}],"holidays":[{"name":"a","regionHoliday":{"region":"AU","id":"y"}},{"name":"b","rule":"easter P2D"}]}""");
         for (var n = 0; n < 150; n++)
         {
-            _regions.Record($"C{n:000}");
+            _regions.Record(TwoLetters(n));
         }
 
         var features = await Features();
